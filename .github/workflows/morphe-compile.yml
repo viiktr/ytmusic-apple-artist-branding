@@ -49,6 +49,38 @@ jobs:
           cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
              morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
 
+          # Build a genuinely isolated patch bundle: keep the custom patch and only
+          # its shared extension bootstrap/constants. Filtering patches-list.json
+          # alone does not remove the other compiled patch definitions from the .mpp.
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          root = Path("morphe/patches/src/main/kotlin/app/morphe/patches")
+          keep_files = {
+              root / "music/shared/Constants.kt",
+          }
+          keep_dirs = [
+              root / "music/layout/appleartistlogo",
+              root / "music/misc/extension",
+          ]
+          removed = 0
+          for path in root.rglob("*.kt"):
+              if path in keep_files or any(path == d or d in path.parents for d in keep_dirs):
+                  continue
+              path.unlink()
+              removed += 1
+          for directory in sorted((p for p in root.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+              try:
+                  directory.rmdir()
+              except OSError:
+                  pass
+          remaining = sorted(str(p.relative_to(root)) for p in root.rglob("*.kt"))
+          print(f"Removed {removed} unrelated Kotlin patch sources.")
+          print("Retained patch sources:")
+          print("\\n".join(remaining))
+          PY
+
           # Point the .mpp manifest at this project, not the upstream Morphe catalogue.
           # Morphe Manager uses the manifest Source to locate patches-list.json.
           python3 - <<'PY'
