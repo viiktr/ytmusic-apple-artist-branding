@@ -40,6 +40,7 @@ public final class AppleArtistLogoPatch {
     private static WeakReference<Object> activeBrowseResponse;
     private static String responseBrowseId;
     private static long responseGeneration;
+    private static long responseSequence;
     private static List<String> activeCatalogueTitles = Collections.emptyList();
     private static long lookupGeneration = -1L;
     private static WeakReference<ImageView> activeLogoView;
@@ -70,6 +71,7 @@ public final class AppleArtistLogoPatch {
             activeBrowseResponse = null;
             responseBrowseId = null;
             responseGeneration = 0L;
+            responseSequence++;
             activeCatalogueTitles = Collections.emptyList();
             lookupGeneration = -1L;
         }
@@ -83,6 +85,7 @@ public final class AppleArtistLogoPatch {
             activeBrowseResponse = null;
             responseBrowseId = null;
             responseGeneration = 0L;
+            responseSequence++;
             activeCatalogueTitles = Collections.emptyList();
             lookupGeneration = -1L;
             // clear+publish are one route event; do not advance generation twice.
@@ -100,10 +103,12 @@ public final class AppleArtistLogoPatch {
         if (response == null) response = responseWrapper;
         final String browseId;
         final long generation;
+        final long sequence;
         synchronized (LOCK) {
             if (activeBrowseId == null) return;
             browseId = activeBrowseId;
             generation = routeGeneration;
+            sequence = ++responseSequence;
             activeBrowseResponse = new WeakReference<>(response);
             responseBrowseId = browseId;
             responseGeneration = generation;
@@ -115,8 +120,8 @@ public final class AppleArtistLogoPatch {
             List<String> titles = ArtistCatalogueIntrospector.extract(response);
             if (titles.isEmpty()) return;
             synchronized (LOCK) {
-                if (generation == routeGeneration && browseId.equals(activeBrowseId)
-                        && browseId.equals(responseBrowseId)
+                if (generation == routeGeneration && sequence == responseSequence
+                        && browseId.equals(activeBrowseId) && browseId.equals(responseBrowseId)
                         && responseGeneration == generation) {
                     activeCatalogueTitles = Collections.unmodifiableList(new ArrayList<>(titles));
                 }
