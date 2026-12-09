@@ -10,9 +10,9 @@ SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`
 - The EML resource bundle contains `music_page_header.eml-js_d07c6d42fca25f93` (292,659 bytes).
 - The bundle contains readable component references including `music_page_header.list_item.$0`, `avatar.eml`, and `music_hero_teaser_card`.
 - Related resources include `music_blurred_background_header`, `music_colored_background_header`, and `music_shelf_header`.
-- Presenter class definitions and method bodies have been inspected in the target DEX.
+- Presenter class definitions, factory registration, and method bodies have been inspected in the target DEX.
 
-## Presenter identification
+## Presenter identification and exact model-to-view registration
 
 The relevant obfuscated classes are in `classes3.dex`:
 
@@ -22,11 +22,18 @@ The relevant obfuscated classes are in `classes3.dex`:
 | `Ljew` | `MusicVisualHeaderPresenter` | Separate visual-header implementation |
 | `Ljcc` | `MusicElementHeaderPresenter` | Generic element-header implementation; not the preferred artist-header hook |
 
+The exact target-version registration chain is now verified:
+
+1. `Ljax.b(Class)` registers model class `Lanxw` with an `Ljbq` view factory. The factory instance is created with switch key `5`.
+2. `Ljbq.a(ViewGroup)` uses a packed switch on that key.
+3. Switch case `5` constructs `Ljcn` (`MusicImmersiveHeaderPresenter`) from its dependencies and the supplied view.
+4. `Ljcn.il(Ladrb;Ljava/lang/Object;)V` is the model-binding method and casts the supplied model to `Lanxw`.
+
+This is a direct model-to-presenter mapping in the target APK, not an inference from class names or string-table hits.
+
 ### Verified artist-header binding method
 
-`Ljcn.il(Ladrb;Ljava/lang/Object;)V` is the model-binding method for `MusicImmersiveHeaderPresenter`.
-
-Verified behaviour:
+`Ljcn.il(Ladrb;Ljava/lang/Object;)V`:
 
 - Casts the model argument to `Lanxw`.
 - Binds the header title and description.
@@ -35,7 +42,7 @@ Verified behaviour:
 - Updates the header images and containers.
 - The constructor resolves the corresponding image views, text views, Subscribe button, and specialty-action containers.
 
-A decompiled reference copy of the same named presenter corroborates the layout resource (`immersive_header`) and the artist-specific controls. The exact target APK's class, method, and model field layout were inspected independently; the external source is corroboration, not a substitute for target inspection.
+A decompiled reference copy of the same named presenter corroborates the layout resource (`immersive_header`) and artist-specific controls. The exact target APK's class, factory mapping, method, and model field layout were inspected independently; the external source is corroboration, not a substitute for target inspection.
 
 ## Artist identity and route trace
 
@@ -54,12 +61,11 @@ A decompiled reference implementation of the corresponding page controller corro
 
 ## Hook decision and remaining gap
 
-- Preferred UI hook: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.
+- Verified UI hook: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.
+- Verified model registration: `Lanxw` → `Ljbq` switch key `5` → `Ljcn`.
 - Preferred identity source: `Lgbb.b()` / `Lgbb.m`.
 - Intended guard: current browse ID begins with `UC`.
 - Remaining verification: safely bridge the active route ID to the presenter, with correct invalidation on page changes and presenter reuse.
-
-The earlier note that `Ljbq.a(ViewGroup)` itself constructs `Ljcn` was too strong: its inspected method body did not establish that direct construction path. The exact presenter is real and its UI binding is verified, but the factory/route-to-presenter registration chain still needs a precise target-version trace.
 
 The EML-JS file remains a serialized component bundle, not ordinary standalone JavaScript. It is not currently the preferred hook route.
 
