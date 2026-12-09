@@ -10,7 +10,6 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -122,7 +121,9 @@ public final class AppleArtistLogoResolver {
         int end = html.indexOf("</script>", start);
         if (start <= 0 || end < 0) return null;
 
-        Object root = new JSONArray(html.substring(start, end));
+        String payload = html.substring(start, end).trim();
+        Object root = payload.startsWith("[")
+                ? new JSONArray(payload) : new JSONObject(payload);
         JSONObject header = findArtistHeader(root);
         if (header == null) return new Result(String.valueOf(id), page, null, 1f);
 
