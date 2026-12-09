@@ -23,8 +23,10 @@ Explore a header treatment that can display an artist logo/wordmark in place of 
 - [x] Dedicated repository created.
 - [x] Clean 9.47.52 APK inspected at the archive/resource level.
 - [x] Header resource bundle and presenter class names identified.
-- [ ] Decode the EML header component format.
-- [ ] Trace artist metadata and image loading to a concrete hook point.
+- [x] Identify the shared avatar component referenced by the serialized header resource.
+- [x] Identify the immersive/visual header presenter paths in the target DEX.
+- [x] Inspect BitChord's Apple artist-logo and handwritten-signature implementation.
+- [ ] Disassemble the exact 9.47.52 presenter methods and verify the image-layer hook.
 - [ ] Implement a version-specific patch.
 - [ ] Build and test a patched APK.
 </details>
@@ -34,6 +36,7 @@ No patched APK is available yet. Do not install anything from this repository as
 ## Repository layout
 
 - `docs/RESEARCH.md` — verified APK observations and investigation notes.
+- `docs/BITCHORD_PORT.md` — BitChord's Apple title-logo/signature lookup and the concrete YouTube Music port plan.
 - `docs/DESIGN.md` — intended behavior and implementation constraints.
 - `patch/` — version-specific patch implementation (to be added after the hook point is verified).
 - `.github/workflows/` — reproducible CI/build workflow (to be added with the implementation).
