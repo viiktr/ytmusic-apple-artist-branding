@@ -24,7 +24,7 @@ public final class AppleArtistLogoPatch {
 
     private static String activeBrowseId;
     private static long routeGeneration;
-    private static BoundHeader lastBoundHeader;
+    private static BoundHeader lastBoundHeader;\n    private static WeakReference<Object> activeBrowseResponse;\n    private static String responseBrowseId;\n    private static long responseGeneration;
 
     private AppleArtistLogoPatch() {
     }
@@ -107,6 +107,24 @@ public final class AppleArtistLogoPatch {
         if (browseId == null) return false;
         String value = browseId.trim();
         return value.length() > 2 && value.startsWith("UC");
+    }
+
+    private static Object readObjectField(Object instance, String fieldName) {
+        try {
+            Class<?> type = instance.getClass();
+            while (type != null) {
+                try {
+                    Field field = type.getDeclaredField(fieldName);
+                    field.setAccessible(true);
+                    return field.get(instance);
+                } catch (NoSuchFieldException ignored) {
+                    type = type.getSuperclass();
+                }
+            }
+        } catch (Throwable ignored) {
+            // A changed wrapper layout must disable response capture, not crash YTM.
+        }
+        return null;
     }
 
     private static View readViewField(Object presenter, String fieldName) {
