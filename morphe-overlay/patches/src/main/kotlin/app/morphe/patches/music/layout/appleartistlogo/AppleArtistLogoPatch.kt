@@ -42,6 +42,20 @@ val appleArtistLogoPatch = patch(
             )
         }
 
+        // Capture the actual browse response after BrowseController has placed it
+        // into the BrowseModel. Lgjc.apply(...) copies Lwed.a (the response proto)
+        // into Lhbr.h; the callback is route-scoped and does not trigger network work.
+        BrowseResponseBindFingerprint.method.apply {
+            val match = BrowseResponseBindFingerprint.instructionMatches.single()
+            val instruction = getInstruction<TwoRegisterInstruction>(match.index)
+            val responseRegister = instruction.registerA
+            addInstruction(
+                match.index + 1,
+                "invoke-static/range { v$responseRegister .. v$responseRegister }, " +
+                    "$EXTENSION_CLASS->onBrowseResponseBound(Ljava/lang/Object;)V"
+            )
+        }
+
         // Run only after the artist presenter has finished binding its Lanxw model.
         ArtistHeaderBindFingerprint.method.apply {
             val insertIndex = implementation!!.instructions.lastIndex
