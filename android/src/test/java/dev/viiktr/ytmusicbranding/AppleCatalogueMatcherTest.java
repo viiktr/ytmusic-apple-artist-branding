@@ -26,9 +26,9 @@ class AppleCatalogueMatcherTest {
     }
 
     @Test
-    void dropsShortAmbiguousTitles() {
+    void dropsOnlyVeryShortAmbiguousTitles() {
         assertNull(AppleCatalogueMatcher.titleKey("War"));
-        assertNull(AppleCatalogueMatcher.titleKey("Intro"));
+        assertEquals("intro", AppleCatalogueMatcher.titleKey("Intro"));
         assertNull(AppleCatalogueMatcher.titleKey(null));
     }
 
