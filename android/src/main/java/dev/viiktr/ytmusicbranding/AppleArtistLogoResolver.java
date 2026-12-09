@@ -64,6 +64,8 @@ public final class AppleArtistLogoResolver {
             JSONArray candidates = search.optJSONArray("results");
             if (candidates == null) return null;
 
+            long matchedArtistId = -1;
+            String matchedArtistPage = null;
             for (int i = 0; i < candidates.length(); i++) {
                 JSONObject candidate = candidates.optJSONObject(i);
                 if (candidate == null || !normalize(artistName).equals(
@@ -72,22 +74,31 @@ public final class AppleArtistLogoResolver {
                 long id = candidate.optLong("artistId", -1);
                 if (id <= 0 || !sharesCatalogueTitle(id, youtubeCatalogueTitles)) continue;
 
-                String page = candidate.optString("artistLinkUrl");
-                if (page.isEmpty()) page = "https://music.apple.com/us/artist/" + id;
-                page = page.split("\\?", 2)[0];
-
-                String html = get(page);
-                Result result = parseArtistPage(id, page, html);
-                // A malformed/unexpected page is not a stable negative; retry later.
-                if (result == null) return null;
-                // A successfully parsed page with no logo is a stable negative.
-                synchronized (cache) { cache.put(browseId, result); }
-                return result;
+                // Never choose the first result when multiple same-name Apple
+                // artists independently match the supplied YouTube catalogue.
+                if (matchedArtistId != -1 && matchedArtistId != id) return null;
+                matchedArtistId = id;
+                matchedArtistPage = candidate.optString("artistLinkUrl");
             }
 
-            // Search completed and no candidate was proven to be the same artist.
-            synchronized (cache) { cache.put(browseId, null); }
-            return null;
+            if (matchedArtistId == -1) {
+                // Search completed and no candidate was proven to be the same artist.
+                synchronized (cache) { cache.put(browseId, null); }
+                return null;
+            }
+
+            String page = matchedArtistPage;
+            if (page == null || page.isEmpty()) {
+                page = "https://music.apple.com/us/artist/" + matchedArtistId;
+            }
+            page = page.split("\\\\?", 2)[0];
+
+            String html = get(page);
+            Result result = parseArtistPage(matchedArtistId, page, html);
+            // A malformed/unexpected page is not a stable negative; retry later.
+            if (result == null) return null;
+            synchronized (cache) { cache.put(browseId, result); }
+            return result;
         } catch (Exception ignored) {
             // Do not cache failures: retry on a later visit.
             return null;
