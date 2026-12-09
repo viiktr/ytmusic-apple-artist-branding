@@ -92,16 +92,17 @@ jobs:
           matches = [p for p in patches if p.get("name") == expected]
           if len(matches) != 1:
               raise SystemExit(f"ERROR: expected exactly one {expected!r} entry, found {len(matches)}")
-          data["patches"] = matches
-          Path("patches-list.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-          names = [p.get("name") for p in matches]
-          patch_count = len(data["patches"])
-          print(f"Version: {data.get('version')}; patch count: {patch_count}")
-          for name in names:
-              print(f" - {name}")
-          if names != [expected]:
-              raise SystemExit(f"ERROR: unexpected patches remain in catalogue: {names}")
-          print(f"Verified: isolated catalogue contains only {expected!r}.")
+          patch = matches[0]
+          compatible = patch.get("compatiblePackages") or []
+          package_names = [item.get("packageName") for item in compatible]
+          if package_names != ["com.google.android.apps.youtube.music"]:
+              raise SystemExit(f"ERROR: expected compatibility only with YouTube Music, got {package_names}")
+          data["patches"] = [patch]
+          Path("patches-list.json").write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
+          print(f"Version: {data.get('version')}; patch count: 1")
+          print(f" - {expected}")
+          print(" - compatible app: com.google.android.apps.youtube.music")
+          print("Verified: catalogue exposes exactly one patch for exactly one app.")
           PY
 
       - name: Publish Morphe source release and update main manifest
@@ -159,6 +160,23 @@ jobs:
             --field content="$encoded" \
             --field sha="$manifest_sha" \
             --field branch=main
+
+          # Morphe Manager reads this catalogue from the source repository.
+          # Publish the filtered catalogue alongside the bundle manifest.
+          catalogue_encoded="$(base64 -w0 patches-list.json)"
+          catalogue_sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/patches-list.json?ref=main" --jq .sha 2>/dev/null || true)"
+          if [ -n "$catalogue_sha" ]; then
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-list.json" \
+              --field message="Publish isolated Morphe patch catalogue $version" \
+              --field content="$catalogue_encoded" \
+              --field sha="$catalogue_sha" \
+              --field branch=main
+          else
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-list.json" \
+              --field message="Publish isolated Morphe patch catalogue $version" \
+              --field content="$catalogue_encoded" \
+              --field branch=main
+          fi
 
       - name: Upload compiled Morphe patch bundle
         uses: actions/upload-artifact@v4
