@@ -7,6 +7,9 @@ on:
       - ".github/workflows/morphe-compile.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -67,6 +70,53 @@ jobs:
           done
           echo "Generated Morphe patch bundles:"
           find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -printf '%f (%s bytes)\\n' | sort
+
+      - name: Publish Morphe source release and update main manifest
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: morphe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -iname '*music*' -print -quit)"
+          if [ -z "$bundle" ]; then
+            echo "No YouTube Music .mpp bundle found."
+            find patches/build/libs -maxdepth 1 -type f -printf '%f\\n'
+            exit 1
+          fi
+
+          version="0.1.${GITHUB_RUN_NUMBER}"
+          tag="v${version}"
+          asset="patches-${version}.mpp"
+          cp "$bundle" "$RUNNER_TEMP/$asset"
+
+          gh release create "$tag" "$RUNNER_TEMP/$asset#Apple Artist Branding Morphe patch bundle" \\
+            --repo "$GITHUB_REPOSITORY" \\
+            --target "$GITHUB_SHA" \\
+            --title "Apple Artist Branding ${tag}" \\
+            --notes "Morphe patch source release. Target compatibility and runtime validation are documented in the repository README."
+
+          python3 - <<'PY'
+          import datetime, json, os
+          version = "0.1." + os.environ["GITHUB_RUN_NUMBER"]
+          tag = "v" + version
+          manifest = {
+              "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+              "description": "Apple Music-style artist wordmarks for YouTube Music. Compatibility and validation status are documented in the repository README.",
+              "download_url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/patches-{version}.mpp",
+              "version": version
+          }
+          with open(os.environ["RUNNER_TEMP"] + "/patches-bundle.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\\n")
+          PY
+
+          encoded="$(base64 -w0 "$RUNNER_TEMP/patches-bundle.json")"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-bundle.json" \\
+            --field message="Publish Morphe patch source manifest $version" \\
+            --field content="$encoded" \\
+            --field branch=main
 
       - name: Upload compiled Morphe patch bundle
         uses: actions/upload-artifact@v4
