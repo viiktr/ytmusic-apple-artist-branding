@@ -1,0 +1,55 @@
+name: Morphe overlay compile
+
+on:
+  push:
+    paths:
+      - "morphe-overlay/**"
+      - ".github/workflows/morphe-compile.yml"
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out artist branding project
+        uses: actions/checkout@v4
+        with:
+          path: branding
+
+      - name: Check out Morphe patches
+        uses: actions/checkout@v4
+        with:
+          repository: MorpheApp/morphe-patches
+          ref: main
+          path: morphe
+          token: ${{ github.token }}
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Apply project overlay to Morphe checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo
+          mkdir -p morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo
+          cp branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/*.kt \
+             morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/
+          cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
+             morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
+
+      - name: Compile Morphe patch and music extension
+        working-directory: morphe
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          ./gradlew --no-daemon \
+            :patches:compileKotlin \
+            :extensions:music:compileReleaseJavaWithJavac
