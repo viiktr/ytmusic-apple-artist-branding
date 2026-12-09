@@ -49,6 +49,20 @@ jobs:
           cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
              morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
 
+          # Point the .mpp manifest at this project, not the upstream Morphe catalogue.
+          # Morphe Manager uses the manifest Source to locate patches-list.json.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("morphe/patches/build.gradle.kts")
+          text = path.read_text(encoding="utf-8")
+          old = 'source = "git@github.com:MorpheApp/morphe-patches.git"'
+          new = 'source = "git@github.com:viiktr/ytmusic-apple-artist-branding.git"'
+          if text.count(old) != 1:
+              raise SystemExit(f"Expected exactly one upstream source declaration, found {text.count(old)}")
+          path.write_text(text.replace(old, new), encoding="utf-8")
+          print("Configured bundle source: git@github.com:viiktr/ytmusic-apple-artist-branding.git")
+          PY
+
       - name: Compile extension, build Android patch bundle, and generate patch catalogue
         working-directory: morphe
         env:
@@ -79,6 +93,10 @@ jobs:
           test -n "$bundle"
           test -s "$bundle"
           test -s patches-list.json
+
+          # Ensure the bundle itself points Manager to this project's filtered catalogue.
+          unzip -p "$bundle" META-INF/MANIFEST.MF > "$RUNNER_TEMP/patch-manifest.mf"
+          grep -Fqx 'Source: git@github.com:viiktr/ytmusic-apple-artist-branding.git' "$RUNNER_TEMP/patch-manifest.mf"
 
           echo "Generated Morphe patch bundle:"
           ls -lh "$bundle"
