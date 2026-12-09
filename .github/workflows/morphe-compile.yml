@@ -53,6 +53,66 @@ jobs:
           ./gradlew --no-daemon \
             :extensions:music:compileReleaseJavaWithJavac \
             :patches:build
+          echo "Generated Morphe patch bundles:"
+          find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -printf '%f (%s bytes)\\n' | sort
+
+      - name: Download and verify exact YouTube Music target APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            'https://d.apkpure.net/b/APK/com.google.android.apps.youtube.music?version=9.47.53' \
+            --output ytm-9.47.53.4.apk
+          echo "bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe  ytm-9.47.53.4.apk" | sha256sum --check -
+
+      - name: Check out Morphe Desktop patching CLI
+        uses: actions/checkout@v4
+        with:
+          repository: MorpheApp/morphe-desktop
+          ref: main
+          path: morphe-desktop
+          token: ${{ github.token }}
+
+      - name: Build Morphe Desktop CLI
+        working-directory: morphe-desktop
+        run: |
+          ./gradlew --no-daemon shadowJar
+          find build/libs -maxdepth 1 -type f -name '*.jar' -printf '%f (%s bytes)\\n'
+          test -n "$(find build/libs -maxdepth 1 -type f -name '*all.jar' -print -quit)"
+
+      - name: Apply artist-logo patch to exact target APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          music_mpp="$(find morphe/patches/build/libs -maxdepth 1 -type f -name '*.mpp' -iname '*music*' -print -quit)"
+          if [ -z "$music_mpp" ]; then
+            echo "Could not identify the YouTube Music patch bundle. Available bundles:"
+            find morphe/patches/build/libs -maxdepth 1 -type f -name '*.mpp' -printf '%p\\n'
+            exit 1
+          fi
+          desktop_jar="$(find morphe-desktop/build/libs -maxdepth 1 -type f -name '*all.jar' -print -quit)"
+          echo "Using patch bundle: $music_mpp"
+          echo "Using patcher: $desktop_jar"
+          java -jar "$desktop_jar" patch \
+            --patches "$music_mpp" \
+            --exclusive \
+            --enable "Apple Music artist logos" \
+            --force \
+            --unsigned \
+            --out "$PWD/ytm-artist-logo-patched.apk" \
+            --result-file "$PWD/patch-application-result.json" \
+            "$PWD/ytm-9.47.53.4.apk"
+          cat patch-application-result.json
+          python3 - <<'PY'
+          import json
+          with open("patch-application-result.json", encoding="utf-8") as f:
+              result = json.load(f)
+          assert result.get("success") is True, result
+          applied = result.get("appliedPatches", [])
+          assert any("Apple Music artist logos" in item for item in applied), applied
+          print("Verified: artist-logo patch applied successfully.")
+          PY
+          test -s ytm-artist-logo-patched.apk
 
       - name: Upload Morphe patch bundle
         uses: actions/upload-artifact@v4
