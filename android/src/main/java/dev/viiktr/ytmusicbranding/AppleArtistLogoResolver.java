@@ -124,8 +124,15 @@ public final class AppleArtistLogoResolver {
         if (start <= 0 || end < 0) return null;
 
         String payload = html.substring(start, end).trim();
-        Object root = payload.startsWith("[")
-                ? new JSONArray(payload) : new JSONObject(payload);
+        final Object root;
+        try {
+            root = payload.startsWith("[")
+                    ? new JSONArray(payload) : new JSONObject(payload);
+        } catch (org.json.JSONException malformedJson) {
+            // Apple may return a partially hydrated page or change its payload.
+            // Treat it as transient so callers can retry instead of caching no-logo.
+            return null;
+        }
         JSONObject header = findArtistHeader(root);
         if (header == null) return new Result(String.valueOf(id), page, null, 1f);
 
