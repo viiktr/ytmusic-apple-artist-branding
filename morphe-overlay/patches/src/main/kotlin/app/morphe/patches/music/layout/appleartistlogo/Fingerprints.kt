@@ -26,6 +26,25 @@ internal object ActiveBrowseRouteFingerprint : Fingerprint(
 )
 
 /**
+ * BrowseController's async result callback copies the parsed response wrapper
+ * into BrowseModel.response (Lhbr.h).
+ */
+internal object BrowseResponseBindFingerprint : Fingerprint(
+    definingClass = "Lgjc;",
+    name = "apply",
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf("Ljava/lang/Object;"),
+    filters = listOf(
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "Lhbr;",
+            name = "h",
+            type = "Ljava/lang/Object;"
+        )
+    )
+)
+
+/**
  * The artist immersive-header presenter binds the Lanxw model here.
  */
 internal object ArtistHeaderBindFingerprint : Fingerprint(
