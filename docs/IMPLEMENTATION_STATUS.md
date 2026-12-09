@@ -5,6 +5,13 @@ Last updated: 2026-12-09
 ## Completed groundwork
 
 - Added `AppleArtistLogoResolver.java`, a UI-independent resolver for Apple's public artist catalogue and artist-page `artistLogo` metadata.
+- Added `AppleCatalogueMatcher.java`, porting BitChord's conservative artist/title normalization (including `# Implementation status
+
+Last updated: 2026-12-09
+
+## Completed groundwork
+
+/`s`, accents, edition suffixes, and a short-title evidence threshold). The new JVM tests pass in GitHub Actions on commit `a2f627f7`.
 - Added parser tests for missing hydration data, malformed hydration JSON, and transparent-logo URL/aspect-ratio extraction.
 - Hardened artist selection: if more than one same-name Apple artist independently matches supplied YouTube Music catalogue titles, the resolver rejects the lookup.
 - Recovered and inspected the exact target YouTube Music 9.47.53.4 ARM64 APK. SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`.
@@ -43,6 +50,7 @@ Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 | Add post-bind presenter hook | Implemented; Morphe compile pending |
 | Add generation-scoped presenter capture | Implemented; runtime not yet device-tested |
 | Compile patch and Music extension in Morphe | Passed in GitHub Actions |
+| BitChord-style catalogue title matcher | Implemented; JVM CI passed |
 | Extract YouTube Music catalogue track titles | Not started |
 | Resolve and render Apple artist wordmark | Not started |
 | Build/apply patch against exact 9.47.53.4 APK | Not started |
@@ -56,6 +64,8 @@ The Morphe patch has two injection points:
 2. `Ljcn.il(...)`: calls the extension after the presenter has completed binding the `Lanxw` artist model.
 
 The extension only captures a presenter if the active route is a valid `UC...` artist channel. It uses weak references and a route generation to prevent future asynchronous work from applying to a stale view. Reflection failures are swallowed and leave the stock UI untouched.
+
+The exact 9.47.53.4 DEX inspection confirms `Lanxw` is the immersive-header model, not the complete artist page: its presenter binding reads header/title/description/action metadata, but the binding does not provide the artist's song catalogue. The next extraction task must therefore follow the artist page's browse response/shelf data rather than guessing that titles exist on the header model.
 
 This is not yet a user-visible logo feature. No Apple lookup is started until reliable YTM catalogue-title extraction is implemented and verified.
 
