@@ -14,6 +14,7 @@ Last updated: 2026-12-09
 - Added Morphe route, browse-response, and post-bind presenter hooks in the project overlay.
 - Added an extension bridge that stores the active artist browse response and presenter using weak references and route-generation checks.
 - Added GitHub Actions workflows for JVM tests and compiling the Morphe overlay against Morphe's current source tree.
+- Built the combined Morphe patch bundle successfully on 2026-12-09; GitHub Actions uploaded three `.mpp` files (36.9 MB artifact, run `48388849608`, artifact `16328475919`, expires 2026-12-23).
 
 ## Exact target findings
 
@@ -41,14 +42,14 @@ Detailed route and presenter findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRAC
 | Trace route identifier from page event | Done |
 | Implement route hook | Implemented in overlay |
 | Identify and hook browse-response handoff | Implemented in overlay; previous combined revision compiled successfully; latest revision under CI |
-| Capture `Lalts` response protobuf for active artist route | Implemented in extension; latest revision under CI |
-| Implement post-bind presenter capture | Implemented in overlay; compile pending for combined latest revision |
+| Capture `Lalts` response protobuf for active artist route | Implemented in extension; combined Morphe build passed |
+| Implement post-bind presenter capture | Implemented in overlay; combined Morphe build passed |
 | BitChord-style catalogue title matcher | Implemented; JVM CI passed |
 | JSON renderer track-title extractor | Implemented; JVM CI passed; not connected to the app response |
 | Parse `Lalts` artist response protobuf into track titles | First-pass bounded reflection extractor added; live response verification pending |
-| Connect catalogue titles to Apple artist resolver | Connected in extension; runtime validation pending |
-| Render transparent Apple wordmark over hero | ImageView overlay implementation added to title slot; runtime/layout validation pending |
-| Build/apply patch against exact 9.47.53.4 APK | Not started |
+| Connect catalogue titles to Apple artist resolver | Connected in extension; compile passed; runtime validation pending |
+| Render transparent Apple wordmark over hero | ImageView overlay implementation compiled; runtime/layout validation pending |
+| Build Morphe patch bundle | Done; three `.mpp` files uploaded as artifact `16328475919` |\n| Apply bundle to exact 9.47.53.4 APK | Not yet verified |
 | On-device test | Not started |
 
 ## Current implementation behaviour
@@ -67,12 +68,10 @@ The extension now starts the Apple catalogue resolver only after both an artist 
 
 ## Remaining engineering steps
 
-1. Confirm the latest combined Morphe overlay compiles and that all three fingerprints resolve exactly once against 9.47.53.4.
-2. Inspect the captured `Lalts` response protobuf and implement a conservative artist-track-title extractor.
-3. Connect extracted titles, active browse ID, artist name, and presenter binding token to `AppleArtistLogoResolver`.
-4. Add a transparent, aspect-preserving `FIT_CENTER` wordmark overlay to the verified hero host.
-5. Add bounded caching, cancellation/stale-result protection, and fallback to the stock header.
-6. Build through Morphe and test on-device.
+1. Verify the three fingerprints resolve exactly once against the 9.47.53.4 APK when the bundle is applied.
+2. Inspect a captured `Lalts` artist-response protobuf and validate or replace the provisional title extractor.
+3. Validate Apple catalogue matching and `artistLogo` parsing with real artist examples.
+4. Test overlay placement, sizing, navigation cleanup, and stock-header fallback on-device.
 
 ## Safety behaviour
 
