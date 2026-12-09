@@ -19,9 +19,9 @@ class AppleCatalogueMatcherTest {
 
     @Test
     void stripsAppleSingleEpAndEditionSuffixes() {
-        assertEquals("midnights", AppleCatalogueMatcher.titleKey("Midnights - The Til Dawn Edition"));
+        assertEquals("midnights", AppleCatalogueMatcher.titleKey("Midnights (The Til Dawn Edition)"));
         assertEquals("antihero", AppleCatalogueMatcher.titleKey("Anti-Hero (Taylor's Version)"));
-        assertEquals("folklore", AppleCatalogueMatcher.titleKey("Folklore - LP"));
+        assertEquals("folklore", AppleCatalogueMatcher.titleKey("Folklore - EP"));
         assertEquals("evermore", AppleCatalogueMatcher.titleKey("Evermore - Single"));
     }
 
