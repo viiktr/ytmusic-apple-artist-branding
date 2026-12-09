@@ -9,6 +9,11 @@ import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Route, browse-response and presenter bridge for the Apple artist wordmark feature.
@@ -26,6 +31,12 @@ public final class AppleArtistLogoPatch {
     private static WeakReference<Object> activeBrowseResponse;
     private static String responseBrowseId;
     private static long responseGeneration;
+    private static List<String> activeCatalogueTitles = Collections.emptyList();
+    private static final ExecutorService CATALOGUE_WORKER = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "ytm-artist-catalogue");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private AppleArtistLogoPatch() {
     }
@@ -39,6 +50,7 @@ public final class AppleArtistLogoPatch {
             activeBrowseResponse = null;
             responseBrowseId = null;
             responseGeneration = 0L;
+            activeCatalogueTitles = Collections.emptyList();
         }
     }
 
@@ -49,6 +61,7 @@ public final class AppleArtistLogoPatch {
             activeBrowseResponse = null;
             responseBrowseId = null;
             responseGeneration = 0L;
+            activeCatalogueTitles = Collections.emptyList();
             // clear+publish are one route event; do not advance generation twice.
         }
     }
@@ -62,11 +75,38 @@ public final class AppleArtistLogoPatch {
         if (responseWrapper == null) return;
         Object response = readObjectField(responseWrapper, "a");
         if (response == null) response = responseWrapper;
+        final String browseId;
+        final long generation;
         synchronized (LOCK) {
             if (activeBrowseId == null) return;
+            browseId = activeBrowseId;
+            generation = routeGeneration;
             activeBrowseResponse = new WeakReference<>(response);
-            responseBrowseId = activeBrowseId;
-            responseGeneration = routeGeneration;
+            responseBrowseId = browseId;
+            responseGeneration = generation;
+            activeCatalogueTitles = Collections.emptyList();
+        }
+
+        // Protobuf traversal is bounded and runs away from YTM's UI callback.
+        CATALOGUE_WORKER.execute(() -> {
+            List<String> titles = ArtistCatalogueIntrospector.extract(response);
+            if (titles.isEmpty()) return;
+            synchronized (LOCK) {
+                if (generation == routeGeneration && browseId.equals(activeBrowseId)
+                        && browseId.equals(responseBrowseId)
+                        && responseGeneration == generation) {
+                    activeCatalogueTitles = Collections.unmodifiableList(new ArrayList<>(titles));
+                }
+            }
+        });
+    }
+
+    /** Returns a snapshot of extracted track titles for the current artist route. */
+    public static List<String> getCurrentCatalogueTitles() {
+        synchronized (LOCK) {
+            if (activeBrowseId == null || responseGeneration != routeGeneration
+                    || !activeBrowseId.equals(responseBrowseId)) return Collections.emptyList();
+            return new ArrayList<>(activeCatalogueTitles);
         }
     }
 
