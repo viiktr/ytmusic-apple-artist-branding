@@ -200,12 +200,21 @@ public final class AppleArtistLogoPatch {
     public static boolean isCurrentBinding(String browseId, long generation, View host) {
         synchronized (LOCK) {
             if (browseId == null || host == null || generation != routeGeneration
-                    || !browseId.equals(activeBrowseId) || lastBoundHeader == null) {
-                return false;
-            }
+                    || !browseId.equals(activeBrowseId) || lastBoundHeader == null) return false;
             return lastBoundHeader.generation == generation
                     && browseId.equals(lastBoundHeader.browseId)
                     && lastBoundHeader.host.get() == host;
+        }
+    }
+
+    private static boolean isCurrentBinding(String browseId, long generation, View host, TextView title) {
+        synchronized (LOCK) {
+            if (browseId == null || host == null || title == null || generation != routeGeneration
+                    || !browseId.equals(activeBrowseId) || lastBoundHeader == null) return false;
+            return lastBoundHeader.generation == generation
+                    && browseId.equals(lastBoundHeader.browseId)
+                    && lastBoundHeader.host.get() == host
+                    && lastBoundHeader.title.get() == title;
         }
     }
 
@@ -296,10 +305,10 @@ public final class AppleArtistLogoPatch {
             View host = header.host.get();
             TextView title = header.title.get();
             if (host == null || title == null || !isCurrentBinding(header.browseId,
-                    header.generation, host)) return;
+                    header.generation, host, title)) return;
 
             host.post(() -> {
-                if (!isCurrentBinding(header.browseId, header.generation, host)
+                if (!isCurrentBinding(header.browseId, header.generation, host, title)
                         || title.getParent() == null) return;
                 renderLogo(title, bitmap);
             });
