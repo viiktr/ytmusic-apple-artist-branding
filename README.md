@@ -30,7 +30,7 @@ The identity gate is a YouTube artist channel browse ID beginning with `UC`. `FE
 - [x] Trace the current route from page metadata through `Lgbb.e(...)` to `Lgbb.m`.
 - [x] Add an Apple artist catalogue/page resolver with conservative same-name rejection.
 - [x] Add generation-scoped artist route state and lifecycle unit tests.
-- [ ] Verify which presenter image/container view is the safe wordmark overlay host.
+- [x] Identify the inherited `header_info_container` FrameLayout as the preferred overlay host.
 - [ ] Extract the artist's YTM catalogue titles for Apple-catalogue identity verification.
 - [ ] Implement the Morphe Kotlin patch and Java extension hook.
 - [ ] Build the Morphe patch against 9.47.53.4 and test on-device.
