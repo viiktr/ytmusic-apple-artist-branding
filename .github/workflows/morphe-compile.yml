@@ -149,8 +149,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [ "\u0024{ { steps.target_apk.outcome } }" = "success" ]; then
-            echo "Exact target APK was downloaded and verified; patch application step was eligible to run." >> "\u0024GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.target_apk.outcome }}" = "success" ]; then
+            echo "Exact target APK was downloaded and verified; patch application step was eligible to run." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Morphe patch bundle and Desktop CLI were built, but the exact YouTube Music 9.47.53.4 APK could not be downloaded/verified. Patch application was skipped; no device validation is claimed." >> "\u0024GITHUB_STEP_SUMMARY"
+            echo "Morphe patch bundle and Desktop CLI were built, but the exact YouTube Music 9.47.53.4 APK could not be downloaded/verified. Patch application was skipped; no device validation is claimed." >> "$GITHUB_STEP_SUMMARY"
           fi
