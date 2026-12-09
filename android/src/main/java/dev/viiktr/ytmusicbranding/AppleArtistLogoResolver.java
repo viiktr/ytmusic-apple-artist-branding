@@ -68,8 +68,8 @@ public final class AppleArtistLogoResolver {
             String matchedArtistPage = null;
             for (int i = 0; i < candidates.length(); i++) {
                 JSONObject candidate = candidates.optJSONObject(i);
-                if (candidate == null || !normalize(artistName).equals(
-                        normalize(candidate.optString("artistName")))) continue;
+                if (candidate == null || !AppleCatalogueMatcher.artistKey(artistName).equals(
+                        AppleCatalogueMatcher.artistKey(candidate.optString("artistName")))) continue;
 
                 long id = candidate.optLong("artistId", -1);
                 if (id <= 0 || !sharesCatalogueTitle(id, youtubeCatalogueTitles)) continue;
@@ -111,17 +111,15 @@ public final class AppleArtistLogoResolver {
         JSONArray results = response.optJSONArray("results");
         if (results == null) return false;
 
-        List<String> known = new ArrayList<>();
-        for (String title : youtubeTitles) {
-            String key = normalize(title);
-            if (!key.isEmpty()) known.add(key);
-        }
+        java.util.Set<String> known = AppleCatalogueMatcher.keys(youtubeTitles);
+        if (known.isEmpty()) return false;
         for (int i = 0; i < results.length(); i++) {
             JSONObject item = results.optJSONObject(i);
             if (item == null) continue;
-            String track = normalize(item.optString("trackName"));
-            String collection = normalize(item.optString("collectionName"));
-            if (known.contains(track) || known.contains(collection)) return true;
+            String track = AppleCatalogueMatcher.titleKey(item.optString("trackName"));
+            String collection = AppleCatalogueMatcher.titleKey(item.optString("collectionName"));
+            if ((track != null && known.contains(track))
+                    || (collection != null && known.contains(collection))) return true;
         }
         return false;
     }
@@ -206,8 +204,5 @@ public final class AppleArtistLogoResolver {
         }
     }
 
-    private static String normalize(String value) {
-        return value == null ? "" : value.toLowerCase(Locale.ROOT)
-                .replaceAll("[^\\p{L}\\p{N}]+", " ").trim().replaceAll("\\s+", " ");
-    }
+
 }
