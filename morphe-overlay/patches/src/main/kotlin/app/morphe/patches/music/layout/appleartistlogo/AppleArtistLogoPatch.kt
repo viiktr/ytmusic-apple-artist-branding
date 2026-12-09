@@ -14,12 +14,6 @@ import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 private const val EXTENSION_CLASS =
     "Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;"
 
-/**
- * Establishes a route-scoped browse ID before the artist presenter is bound.
- *
- * The entry clear is intentional: if metadata parsing exits early, an old
- * UC... route must not remain eligible for a later recycled presenter.
- */
 @Suppress("unused")
 val appleArtistLogoPatch = patch(
     name = "Apple Music artist logos",
@@ -29,22 +23,32 @@ val appleArtistLogoPatch = patch(
     compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
 
     execute {
+        // Publish the current page ID only after YTM has stored it on Lgbb.m.
         ActiveBrowseRouteFingerprint.method.apply {
             val match = ActiveBrowseRouteFingerprint.instructionMatches.single()
             val instruction = getInstruction<TwoRegisterInstruction>(match.index)
             val browseIdRegister = instruction.registerA
 
-            // Insert after the IPUT_OBJECT that writes the parsed route into Lgbb.m.
             addInstruction(
                 match.index + 1,
                 "invoke-static/range { v$browseIdRegister .. v$browseIdRegister }, " +
                     "$EXTENSION_CLASS->setActiveBrowseId(Ljava/lang/String;)V"
             )
 
-            // Clear on entry, before any early return or partial route parsing.
+            // Invalidate the previous route before any early return in this handler.
             addInstruction(
                 0,
                 "invoke-static {}, $EXTENSION_CLASS->clearActiveBrowseId()V"
+            )
+        }
+
+        // Run only after the artist presenter has finished binding its Lanxw model.
+        ArtistHeaderBindFingerprint.method.apply {
+            val insertIndex = implementation!!.instructions.lastIndex
+            addInstruction(
+                insertIndex,
+                "invoke-static/range { p0 .. p0 }, " +
+                    "$EXTENSION_CLASS->onArtistHeaderBound(Ljava/lang/Object;)V"
             )
         }
     }
