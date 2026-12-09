@@ -79,7 +79,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bundle="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -iname '*music*' -print -quit)"
+          bundle="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
           if [ -z "$bundle" ]; then
             echo "No YouTube Music .mpp bundle found."
             find patches/build/libs -maxdepth 1 -type f -printf '%f\\n'
@@ -166,7 +166,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          music_mpp="$(find morphe/patches/build/libs -maxdepth 1 -type f -name '*.mpp' -iname '*music*' -print -quit)"
+          music_mpp="$(find morphe/patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
           if [ -z "$music_mpp" ]; then
             echo "Could not identify the YouTube Music patch bundle. Available bundles:"
             find morphe/patches/build/libs -maxdepth 1 -type f -name '*.mpp' -printf '%p\\n'
