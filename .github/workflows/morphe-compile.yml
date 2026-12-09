@@ -32,6 +32,8 @@ jobs:
 
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Apply project overlay to Morphe checkout
         shell: bash
@@ -50,9 +52,19 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_ACTOR: ${{ github.actor }}
         run: |
-          ./gradlew --no-daemon \
-            :extensions:music:compileReleaseJavaWithJavac \
-            :patches:build
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 \
+              :extensions:music:compileReleaseJavaWithJavac \
+              :patches:build; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Morphe build failed after three attempts."
+              exit 1
+            fi
+            echo "Transient dependency/build failure; retrying in 25 seconds (attempt $((attempt + 1))/3)."
+            sleep 25
+          done
           echo "Generated Morphe patch bundles:"
           find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -printf '%f (%s bytes)\\n' | sort
 
