@@ -95,9 +95,12 @@ final class ArtistCatalogueIntrospector {
             return NodeResult.EMPTY;
         }
 
-        boolean childHasVideo = false;
-        for (NodeResult child : children) childHasVideo |= child.hasVideo;
-        if (hasVideo && !childHasVideo) {
+        int childVideoBranches = 0;
+        for (NodeResult child : children) if (child.hasVideo) childVideoBranches++;
+        // A renderer row can keep videoId and title in sibling submessages.
+        // Stop at the smallest common parent; a list containing multiple rows
+        // is not treated as one track.
+        if (hasVideo && childVideoBranches <= 1) {
             LinkedHashSet<String> candidates = new LinkedHashSet<>(localStrings);
             for (NodeResult child : children) candidates.addAll(child.texts);
             for (String candidate : candidates) {
