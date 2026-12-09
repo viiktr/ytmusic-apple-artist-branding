@@ -105,7 +105,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bundle="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
+          bundle="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' ! -name '*sources*' ! -name '*javadoc*' -print -quit)"
           if [ -z "$bundle" ]; then
             echo "No YouTube Music .mpp bundle found."
             find patches/build/libs -maxdepth 1 -type f -printf '%f\\n'
