@@ -91,10 +91,10 @@ jobs:
           asset="patches-${version}.mpp"
           cp "$bundle" "$RUNNER_TEMP/$asset"
 
-          gh release create "$tag" "$RUNNER_TEMP/$asset#Apple Artist Branding Morphe patch bundle" \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --target "$GITHUB_SHA" \\
-            --title "Apple Artist Branding ${tag}" \\
+          gh release create "$tag" "$RUNNER_TEMP/$asset#Apple Artist Branding Morphe patch bundle" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Apple Artist Branding ${tag}" \
             --notes "Morphe patch source release. Target compatibility and runtime validation are documented in the repository README."
 
           python3 - <<'PY'
@@ -109,13 +109,13 @@ jobs:
           }
           with open(os.environ["RUNNER_TEMP"] + "/patches-bundle.json", "w", encoding="utf-8") as f:
               json.dump(manifest, f, indent=2)
-              f.write("\\n")
+              f.write("\n")
           PY
 
           encoded="$(base64 -w0 "$RUNNER_TEMP/patches-bundle.json")"
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-bundle.json" \\
-            --field message="Publish Morphe patch source manifest $version" \\
-            --field content="$encoded" \\
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-bundle.json" \
+            --field message="Publish Morphe patch source manifest $version" \
+            --field content="$encoded" \
             --field branch=main
 
       - name: Upload compiled Morphe patch bundle
