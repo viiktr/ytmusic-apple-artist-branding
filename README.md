@@ -4,6 +4,12 @@ An independent Android mod project exploring Apple Music-style transparent artis
 
 **This project is separate from ReVera.** The intended deliverable is a Morphe patch and its runtime extension—not a separately repackaged client APK.
 
+## Install the patch source
+
+[**Add Apple Artist Branding to Morphe**](https://morphe.software/add-source?github=viiktr/ytmusic-apple-artist-branding&name=Apple%20Artist%20Branding)
+
+Open the link on Android with Morphe Manager installed, review the source details, and confirm **Add source**. Then refresh the source list and download its patch bundle. This adds the patch source; it does not patch YouTube Music automatically.
+
 ## Target
 
 - App: YouTube Music for Android
