@@ -12,13 +12,15 @@ Last updated: 2026-12-09
 - Fixed Apple artist-page URL query stripping.
 - Recovered and inspected the exact target YouTube Music 9.47.53.4 ARM64 APK. SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`.
 - Identified the actual `MusicImmersiveHeaderPresenter` class and its model-binding method in the target DEX.
-- Verified that this presenter binds an artist-style header containing subscriber count, Subscribe, description, and Play/Radio actions.
-- Identified the upstream current-page route source: `Lgbb.b()` returns the route string stored in `Lgbb.m`, which is populated by `Lgbb.e(...)` from page metadata.
+- Verified its artist-style UI semantics: subscriber count, Subscribe button, description, and Play/Radio actions.
+- Verified the exact target-version model-to-presenter factory mapping: `Lanxw` → `Ljbq` switch key `5` → `Ljcn`.
+- Identified the upstream current-page route source: `Lgbb.b()` returns the route string stored in `Lgbb.m`, populated by `Lgbb.e(...)` from page metadata.
 
 ## Target hook findings
 
 - UI presenter: `Ljcn` = `MusicImmersiveHeaderPresenter`.
 - Binding method: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.
+- Model registration: `Ljax.b(Class)` registers `Lanxw` with factory key `5`; `Ljbq.a(ViewGroup)` key `5` constructs `Ljcn`.
 - Model: `Lanxw`; it contains header display data but no direct browse-ID string.
 - Context argument: `Ladrb`; the presenter reads `isSideloadedContext`, not artist identity.
 - Active route source: `Lgbb.b()` / field `Lgbb.m`.
@@ -35,23 +37,22 @@ Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 | Identify actual immersive artist-header presenter | Done |
 | Identify its model-binding method | Done |
 | Verify artist-specific header UI semantics | Done |
+| Verify model-to-presenter factory mapping | Done |
 | Identify upstream current browse-ID source | Done |
-| Verify safe route-state bridge to presenter | In progress |
-| Verify factory/registration chain in exact target APK | In progress |
+| Verify lifecycle-safe route-state bridge to presenter | In progress |
 | Implement artist-only Morphe hook and overlay | Not started |
 | Build and test a Morphe patch against 9.47.53.4 | Not started |
 
-The UI hook is now a strong, artist-specific candidate. The remaining risk is lifecycle-safe delivery of the active `UC...` browse ID to that hook. Do not rely on a global route value without invalidation, and do not display a logo for any route other than a positively identified artist channel.
+The artist-specific injection point is now verified in the target APK. The remaining identity problem is how to deliver the active `UC...` browse ID to the presenter without relying on stale state during navigation or view reuse. Do not display a logo until that bridge is implemented and tested.
 
 ## Remaining engineering steps
 
-1. Trace the exact target-version presenter factory/registration chain and the page fragment that binds `Lanxw`.
-2. Implement a route-state bridge from `Lgbb.e(...)` to `Ljcn.il(...)`, with invalidation on route changes/unbinds.
-3. Guard strictly to `UC...` artist browse IDs.
-4. Obtain artist catalogue evidence (track titles) for the resolver without guessing from artist name alone.
-5. Hook after the original presenter binding and add safe overlay lifecycle handling; preserve the original header on all failures.
-6. Add automated tests for ambiguous same-name catalogue matches and route guard behaviour.
-7. Integrate the source as a Morphe patch/extension and build/test it against the target APK.
+1. Implement a route-state bridge from `Lgbb.e(...)` to `Ljcn.il(...)`, with invalidation on route changes/unbinds.
+2. Guard strictly to `UC...` artist browse IDs.
+3. Obtain artist catalogue evidence (track titles) for the resolver without guessing from artist name alone.
+4. Hook after the original presenter binding and add safe overlay lifecycle handling; preserve the original header on all failures.
+5. Add automated tests for ambiguous same-name catalogue matches and route guard behaviour.
+6. Integrate the source as a Morphe patch/extension and build/test it against the target APK.
 
 ## Safety behaviour
 
