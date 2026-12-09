@@ -11,9 +11,10 @@ Last updated: 2026-12-09
 - Identified the actual `MusicImmersiveHeaderPresenter` class and binding method in the target DEX.
 - Verified the exact target-version model-to-presenter factory mapping: `Lanxw` → `Ljbq` switch key `5` → `Ljcn`.
 - Traced the page identifier in `Lgbb.e(...)`: it reads `Lajto.c`, writes the route string to `Lgbb.m`, and `Lgbb.b()` returns that field.
-- Confirmed that `FEmusic_immersive` is the Samples tab and must not be used as an artist-page guard.
-- Added the first Morphe overlay sources under `morphe-overlay/`: a Kotlin patch fingerprint/definition and a Java extension route bridge.
-- Added JVM route-guard tests for non-empty `UC...` IDs and clearing the previous route before a new route update.
+- Added a Morphe route hook that clears stale route state at handler entry and publishes the newly parsed browse ID after the `Lgbb.m` field write.
+- Added a Morphe presenter hook at the end of `Ljcn.il(Ladrb;Object;)`, after the artist model is bound.
+- Added a defensive extension bridge that captures the current `UC...` route, generation, presenter host, and displayed artist title. It does not yet request or display logos.
+- Added a GitHub Actions workflow that checks out Morphe's current source tree, applies this project's overlay, and compiles the Morphe patch and Music extension.
 
 ## Exact target findings
 
@@ -26,6 +27,7 @@ Last updated: 2026-12-09
 - Route value: `Lajto.c`, assigned to `Lgbb.m`; `Lgbb.b()` returns the stored value.
 - Artist guard: browse ID begins with `UC` and is longer than the two-character prefix.
 - `FEmusic_immersive` is the Samples tab, not an artist route.
+- The candidate presenter host is inherited field `Lizx.f`; the displayed artist title is read from the inherited title TextView field `Lizx.g`. Both reads are defensive and fail closed.
 
 Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 
@@ -34,35 +36,38 @@ Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 | Item | Status |
 |---|---|
 | Recover exact target APK | Done |
-| Identify artist immersive-header presenter and binding method | Done |
+| Identify artist presenter and binding method | Done |
 | Verify model-to-presenter factory mapping | Done |
 | Trace route identifier from page event | Done |
-| Add Morphe route-state patch/extension source | Implemented, not yet Morphe-build-verified |
-| Test route guard in JVM module | Added; CI pending |
-| Extract YTM catalogue titles for identity matching | Not started |
-| Hook `Ljcn.il(...)` and attach the wordmark to the hero | Not started |
-| Build full Morphe patch against 9.47.53.4 | Not started |
+| Add Morphe route hook | Implemented; Morphe compile pending |
+| Add post-bind presenter hook | Implemented; Morphe compile pending |
+| Add generation-scoped presenter capture | Implemented; runtime not yet device-tested |
+| Compile patch and Music extension in Morphe | Running in GitHub Actions |
+| Extract YouTube Music catalogue track titles | Not started |
+| Resolve and render Apple artist wordmark | Not started |
+| Build/apply patch against exact 9.47.53.4 APK | Not started |
 | On-device test | Not started |
 
-## What the first Morphe bridge does
+## Current implementation behaviour
 
-The new patch targets the exact `Lgbb.e(Lakdw;Ljava/util/Map;Lgjv;)V` method and the `IPUT_OBJECT Lgbb.m:Ljava/lang/String;` instruction found in the recovered 9.47.53.4 DEX.
+The Morphe patch has two injection points:
 
-- At route-handler entry it clears the previously published browse ID.
-- Immediately after YTM writes the newly parsed route string into `Lgbb.m`, it publishes that same string to the extension.
-- The extension considers a route eligible only when its ID starts with `UC` and contains characters after the prefix.
-- Clearing at entry prevents a partial/early-returning route update from leaving the previous artist eligible.
+1. `Lgbb.e(...)`: clears the previous route at entry, then publishes the new browse ID immediately after YTM stores it in `Lgbb.m`.
+2. `Ljcn.il(...)`: calls the extension after the presenter has completed binding the `Lanxw` artist model.
 
-This is the first route-state bridge only. It does **not** yet display a logo and is not yet a complete usable Morphe patch. The overlay has not yet been compiled inside Morphe's Gradle build, and the exact fingerprint/injection has not yet been run against the APK.
+The extension only captures a presenter if the active route is a valid `UC...` artist channel. It uses weak references and a route generation to prevent future asynchronous work from applying to a stale view. Reflection failures are swallowed and leave the stock UI untouched.
+
+This is not yet a user-visible logo feature. No Apple lookup is started until reliable YTM catalogue-title extraction is implemented and verified.
 
 ## Remaining engineering steps
 
-1. Compile the overlay in a real Morphe patches/extension checkout and verify the fingerprint resolves exactly once against 9.47.53.4.
-2. Extract artist catalogue titles from `Lanxw` or its associated page data; do not infer identity from the artist name alone.
-3. Add a hook after `Ljcn.il(...)` binding and verify the hero host/container without covering controls.
-4. Tie asynchronous lookups to route generation and the bound presenter/view so stale results cannot cross navigation or view reuse.
-5. Implement transparent logo loading with `FIT_CENTER`, original-header fallback, and bounded caching.
-6. Build through Morphe's patch/extension Gradle project against the exact APK and verify on-device.
+1. Confirm the Morphe overlay compiles against the current Morphe patcher/extension APIs.
+2. Run the exact fingerprints against the recovered 9.47.53.4 APK and verify each resolves exactly once.
+3. Extract reliable artist catalogue titles from `Lanxw` and its associated shelf models; do not infer identity from artist name alone.
+4. Verify the hero host is a suitable `ViewGroup` and determine a layout that does not cover controls or the original title.
+5. Connect the resolver to the route-generation and presenter binding token.
+6. Render a transparent logo with `FIT_CENTER`, original-header fallback, and bounded caching.
+7. Build through Morphe and test on-device.
 
 ## Safety behaviour
 
@@ -71,4 +76,4 @@ This is the first route-state bridge only. It does **not** yet display a logo an
 - Run network work off the UI thread.
 - Preserve the logo aspect ratio with `FIT_CENTER`; do not cover controls.
 - No root, bootloader unlock, or custom ROM should be required.
-- No complete Morphe patch or installable artifact exists yet.
+- No complete Morphe patch, patched APK, or installable artifact exists yet.
