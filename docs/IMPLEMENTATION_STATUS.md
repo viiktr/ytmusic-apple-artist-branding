@@ -17,9 +17,9 @@ Last updated: 2026-12-09
 - Recovered and inspected the exact target YouTube Music 9.47.53.4 ARM64 APK. SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`.
 - Identified the actual `MusicImmersiveHeaderPresenter` class and binding method in the target DEX.
 - Verified the exact target-version model-to-presenter factory mapping: `Lanxw` → `Ljbq` switch key `5` → `Ljcn`.
-- Traced the page identifier in `Lgbb.e(...)`: it reads `Lajto.c`, writes the route string to `Lgbb.m`, and `Lgbb.b()` returns that field.
+- Traced the page identifier in `Lgbb.e(...)`: it reads `Lajto.c`, writes the route string to `Lgbb.m`, and `Lgbb.b()` returns that field.\n- Traced the browse-response handoff: `Lgjc.apply(Object)` copies the parsed `Lwed` response wrapper into `Lhbr.h` (`BrowseModel.response`); `Lwed.a` is the underlying `Lalts` response protobuf.
 - Added a Morphe route hook that clears stale route state at handler entry and publishes the newly parsed browse ID after the `Lgbb.m` field write.
-- Added a Morphe presenter hook at the end of `Ljcn.il(Ladrb;Object;)`, after the artist model is bound.
+- Added a Morphe browse-response hook after `Lgjc.apply(...)` stores the response wrapper in `Lhbr.h`; the extension reads `Lwed.a` and keeps a weak, route-generation-scoped reference to the `Lalts` response protobuf. Morphe compile is running for this new hook.\n- Added a Morphe presenter hook at the end of `Ljcn.il(Ladrb;Object;)`, after the artist model is bound.
 - Added a defensive extension bridge that captures the current `UC...` route, generation, presenter host, and displayed artist title. It does not yet request or display logos.
 - Added a GitHub Actions workflow that checks out Morphe's current source tree, applies this project's overlay, and compiles the Morphe patch and Music extension.
 
@@ -48,10 +48,10 @@ Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 | Trace route identifier from page event | Done |
 | Add Morphe route hook | Implemented; Morphe compile passed |
 | Add post-bind presenter hook | Implemented; Morphe compile pending |
-| Add generation-scoped presenter capture | Implemented; runtime not yet device-tested |
+| Add generation-scoped presenter capture | Implemented; runtime not yet device-tested |\n| Capture artist browse response protobuf | Implemented in source; Morphe compile pending |
 | Compile patch and Music extension in Morphe | Passed in GitHub Actions |
 | BitChord-style catalogue title matcher | Implemented; JVM CI passed |
-| Implement JSON browse-response track-title extractor | Implemented; JVM CI passed, not wired to YTM response yet |\n| Hook artist browse response and verify response object type | Not started |
+| Implement JSON browse-response track-title extractor | Implemented; JVM CI passed, not wired to YTM response yet |\n| Verify `Lgjc.apply` response handoff and `Lwed.a` protobuf field | Verified in target DEX |\n| Parse `Lalts` artist response protobuf into track titles | Not started |
 | Resolve and render Apple artist wordmark | Not started |
 | Build/apply patch against exact 9.47.53.4 APK | Not started |
 | On-device test | Not started |
@@ -75,7 +75,7 @@ The overlay compile workflow passed against the current Morphe main branch. This
 
 1. Confirm the Morphe overlay compiles against the current Morphe patcher/extension APIs.
 2. Run the exact fingerprints against the recovered 9.47.53.4 APK and verify each resolves exactly once.
-3. Hook the candidate `BrowseFragment` model handoff, inspect the `response` object in `Lhbp`/`Lhbr`, and verify its exact runtime representation. Then connect the tested extractor or implement a target-specific protobuf/model extractor. Do not infer identity from artist name alone.
+3. Parse the captured `Lalts` protobuf from the artist browse response into reliable track titles. The JSON renderer extractor is only a tested helper; it is not yet connected to this protobuf. Do not infer identity from artist name alone.
 4. Verify the hero host is a suitable `ViewGroup` and determine a layout that does not cover controls or the original title.
 5. Connect the resolver to the route-generation and presenter binding token.
 6. Render a transparent logo with `FIT_CENTER`, original-header fallback, and bounded caching.
