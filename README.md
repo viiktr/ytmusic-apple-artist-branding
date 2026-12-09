@@ -8,7 +8,7 @@ An independent Android mod project exploring Apple Music-style transparent artis
 
 - App: YouTube Music for Android
 - Package: `com.google.android.apps.youtube.music`
-- Verified target: **9.47.53.4 (version code 94753240), ARM64**
+- Target: **9.47.53.4 (version code 94753240), ARM64**
 - APK SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`
 - Baseline: clean, unmodified APK supplied by the project owner
 
@@ -18,43 +18,34 @@ On a verified artist-channel page, resolve the artist's transparent Apple Music 
 
 The identity gate is a YouTube artist channel browse ID beginning with `UC`. `FEmusic_immersive` is the Samples tab and is not an artist identifier.
 
-## Status
+## Current implementation status
 
-<details>
-<summary>Current status: reverse engineering and resolver groundwork; no integrated Morphe patch yet</summary>
+- [x] Exact target APK previously inspected; its SHA-256 is recorded above.
+- [x] Artist immersive-header presenter, binding method, factory mapping, and route handoff identified.
+- [x] Morphe Kotlin patch and Java runtime extension hooks implemented.
+- [x] Apple catalogue resolver, conservative title matcher, route-generation guards, and hero-wordmark overlay implemented.
+- [x] JVM tests and Morphe overlay compilation pass.
+- [x] Three Morphe `.mpp` bundles have been generated and uploaded as GitHub Actions artifacts.
+- [ ] Apply the bundle to the exact 9.47.53.4 APK. The CI runner currently receives HTTP 403 from the APKPure download endpoint, so this step is skipped.
+- [ ] Validate the provisional protobuf catalogue-title extractor against a captured live artist response.
+- [ ] Validate Apple artist matching and wordmark metadata with real artist examples.
+- [ ] Test overlay placement, navigation cleanup, and stock-header fallback on-device.
 
-- [x] Dedicated repository created.
-- [x] Recover and inspect the exact 9.47.53.4 ARM64 APK.
-- [x] Identify the artist immersive-header presenter and binding method.
-- [x] Verify the model-to-presenter factory mapping.
-- [x] Trace the current route from page metadata through `Lgbb.e(...)` to `Lgbb.m`.
-- [x] Add an Apple artist catalogue/page resolver with conservative same-name rejection.
-- [x] Add generation-scoped artist route state and lifecycle unit tests.
-- [x] Identify the inherited `header_info_container` FrameLayout as the preferred overlay host.
-- [ ] Extract the artist's YTM catalogue titles for Apple-catalogue identity verification.
-- [ ] Implement the Morphe Kotlin patch and Java extension hook.
-- [ ] Build the Morphe patch against 9.47.53.4 and test on-device.
+Latest successful Morphe build: [GitHub Actions run 48394893172](https://github.com/viiktr/ytmusic-apple-artist-branding/actions/runs/48394893172). Its compiled bundle artifact is [apple-artist-logo-morphe-patch](https://github.com/viiktr/ytmusic-apple-artist-branding/actions/runs/48394893172/artifacts/16329479371) (36.9 MB; expires 2026-12-23).
 
-</details>
+**Important:** a compiled `.mpp` bundle is not a tested patch application and is not a patched YouTube Music APK. Do not install or apply it to the target app until exact-APK application and runtime validation have passed.
 
-**No working Morphe patch or installable artifact exists yet.** The current Gradle project tests the platform-independent resolver and route-state logic only.
+## Morphe integration
 
-## Morphe integration shape
-
-Morphe's current music patch architecture uses:
-- Kotlin patch definitions under `patches/src/main/kotlin/app/morphe/patches/music/`.
-- Java runtime extension code under `extensions/music/src/main/java/app/morphe/extension/music/`.
-- A patch dependency on the shared music extension so injected calls resolve to the runtime class.
-
-This repository will keep the feature source and a reproducible build workflow separate from ReVera. The workflow can overlay the feature source into a clean Morphe patches checkout for compilation; no desktop setup is required from the project owner.
+The project overlays its Kotlin patch definitions and Java runtime extension into a clean checkout of [Morphe patches](https://github.com/MorpheApp/morphe-patches), then compiles the extension and patch bundle in GitHub Actions. A separate Morphe Desktop CLI build is included in the workflow for eventual exact-APK application.
 
 ## Repository layout
 
 - `docs/RESEARCH.md` — APK and BitChord research.
-- `docs/IMPLEMENTATION_STATUS.md` — verified work and remaining integration tasks.
+- `docs/IMPLEMENTATION_STATUS.md` — verified work and remaining validation tasks.
 - `docs/ARTIST_ROUTE_TRACE.md` — exact presenter, factory, and route trace.
-- `android/src/main/java/dev/viiktr/ytmusicbranding/AppleArtistLogoResolver.java` — Apple catalogue and logo metadata resolver.
-- `android/src/main/java/dev/viiktr/ytmusicbranding/ArtistRouteState.java` — generation-scoped `UC...` route state.
+- `android/src/main/java/dev/viiktr/ytmusicbranding/` — platform-independent resolver and route-state logic.
+- `morphe-overlay/` — Morphe patch and runtime extension source.
 - `android/src/test/java/` — JVM tests for resolver parsing and route invalidation.
 
 ## Important notes
@@ -62,4 +53,4 @@ This repository will keep the feature source and a reproducible build workflow s
 - The target YouTube Music APK is not included or redistributed here.
 - This project is unofficial and is not affiliated with Google, YouTube, Apple, or Morphe.
 - Do not assume compatibility with other YouTube Music versions until their fingerprints are inspected.
-- Do not install an artifact unless a tested release is explicitly published.
+- Root, bootloader unlock, and a custom ROM are not part of the intended installation path.
