@@ -78,6 +78,8 @@ public final class AppleArtistLogoResolver {
 
                 String html = get(page);
                 Result result = parseArtistPage(id, page, html);
+                // A malformed/unexpected page is not a stable negative; retry later.
+                if (result == null) return null;
                 // A successfully parsed page with no logo is a stable negative.
                 synchronized (cache) { cache.put(browseId, result); }
                 return result;
