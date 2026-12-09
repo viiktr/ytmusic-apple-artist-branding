@@ -39,10 +39,10 @@ Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 | Identify artist presenter and binding method | Done |
 | Verify model-to-presenter factory mapping | Done |
 | Trace route identifier from page event | Done |
-| Add Morphe route hook | Implemented; Morphe compile pending |
+| Add Morphe route hook | Implemented; Morphe compile passed |
 | Add post-bind presenter hook | Implemented; Morphe compile pending |
 | Add generation-scoped presenter capture | Implemented; runtime not yet device-tested |
-| Compile patch and Music extension in Morphe | Running in GitHub Actions |
+| Compile patch and Music extension in Morphe | Passed in GitHub Actions |
 | Extract YouTube Music catalogue track titles | Not started |
 | Resolve and render Apple artist wordmark | Not started |
 | Build/apply patch against exact 9.47.53.4 APK | Not started |
@@ -58,6 +58,8 @@ The Morphe patch has two injection points:
 The extension only captures a presenter if the active route is a valid `UC...` artist channel. It uses weak references and a route generation to prevent future asynchronous work from applying to a stale view. Reflection failures are swallowed and leave the stock UI untouched.
 
 This is not yet a user-visible logo feature. No Apple lookup is started until reliable YTM catalogue-title extraction is implemented and verified.
+
+The overlay compile workflow passed against the current Morphe main branch. This verifies Kotlin patch and Java extension compilation against Morphe's current APIs; it does not yet verify fingerprint matching or apply the patch to the target APK.
 
 ## Remaining engineering steps
 
