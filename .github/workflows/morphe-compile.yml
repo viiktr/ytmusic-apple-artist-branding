@@ -77,6 +77,8 @@ jobs:
           retention-days: 14
 
       - name: Download and verify exact YouTube Music target APK
+        id: target_apk
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -110,6 +112,7 @@ jobs:
           test -n "$(find build/libs -maxdepth 1 -type f -name '*all.jar' -print -quit)"
 
       - name: Apply artist-logo patch to exact target APK
+        if: steps.target_apk.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -142,4 +145,12 @@ jobs:
           print("Verified: artist-logo patch applied successfully.")
           PY
           test -s ytm-artist-logo-patched.apk
-
+      - name: Report validation boundary
+        if: always()
+        shell: bash
+        run: |
+          if [ "\u0024{ { steps.target_apk.outcome } }" = "success" ]; then
+            echo "Exact target APK was downloaded and verified; patch application step was eligible to run." >> "\u0024GITHUB_STEP_SUMMARY"
+          else
+            echo "Morphe patch bundle and Desktop CLI were built, but the exact YouTube Music 9.47.53.4 APK could not be downloaded/verified. Patch application was skipped; no device validation is claimed." >> "\u0024GITHUB_STEP_SUMMARY"
+          fi
