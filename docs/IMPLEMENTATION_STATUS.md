@@ -5,38 +5,31 @@ Last updated: 2026-12-09
 ## Completed groundwork
 
 - Added `AppleArtistLogoResolver.java`, a UI-independent resolver for Apple's public artist catalogue and artist-page `artistLogo` metadata.
-- Added `AppleCatalogueMatcher.java`, porting BitChord's conservative artist/title normalization (including `# Implementation status
-
-Last updated: 2026-12-09
-
-## Completed groundwork
-
-/`s`, accents, edition suffixes, and a short-title evidence threshold). The new JVM tests pass in GitHub Actions on commit `a2f627f7`.
-- Added parser tests for missing hydration data, malformed hydration JSON, and transparent-logo URL/aspect-ratio extraction.
-- Hardened artist selection: if more than one same-name Apple artist independently matches supplied YouTube Music catalogue titles, the resolver rejects the lookup.
-- Recovered and inspected the exact target YouTube Music 9.47.53.4 ARM64 APK. SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`.
-- Identified the actual `MusicImmersiveHeaderPresenter` class and binding method in the target DEX.
-- Verified the exact target-version model-to-presenter factory mapping: `Lanxw` → `Ljbq` switch key `5` → `Ljcn`.
-- Traced the page identifier in `Lgbb.e(...)`: it reads `Lajto.c`, writes the route string to `Lgbb.m`, and `Lgbb.b()` returns that field.\n- Traced the browse-response handoff: `Lgjc.apply(Object)` copies the parsed `Lwed` response wrapper into `Lhbr.h` (`BrowseModel.response`); `Lwed.a` is the underlying `Lalts` response protobuf.
-- Added a Morphe route hook that clears stale route state at handler entry and publishes the newly parsed browse ID after the `Lgbb.m` field write.
-- Added a Morphe browse-response hook after `Lgjc.apply(...)` stores the response wrapper in `Lhbr.h`; the extension reads `Lwed.a` and keeps a weak, route-generation-scoped reference to the `Lalts` response protobuf. Morphe compile is running for this new hook.\n- Added a Morphe presenter hook at the end of `Ljcn.il(Ladrb;Object;)`, after the artist model is bound.
-- Added a defensive extension bridge that captures the current `UC...` route, generation, presenter host, and displayed artist title. It does not yet request or display logos.
-- Added a GitHub Actions workflow that checks out Morphe's current source tree, applies this project's overlay, and compiles the Morphe patch and Music extension.
+- Added `AppleCatalogueMatcher.java`, porting BitChord's conservative artist/title normalization: punctuation and accent folding, `$`/`s` equivalence, edition suffix cleanup, and a short-title evidence threshold. JVM tests pass.
+- Added `YtmArtistCatalogueExtractor.java`, a JSON renderer extractor that accepts only responsive list rows carrying a concrete `videoId`. Its fixture tests pass. It is not yet the parser for YouTube Music's internal protobuf response.
+- Added tests for Apple hydration parsing, artist matching, route state, and JSON catalogue extraction.
+- Recovered and inspected the exact YouTube Music 9.47.53.4 ARM64 APK. SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`.
+- Identified the artist immersive-header presenter and exact model-to-presenter factory mapping.
+- Traced the artist route and the separate browse-response handoff in the target DEX.
+- Added Morphe route, browse-response, and post-bind presenter hooks in the project overlay.
+- Added an extension bridge that stores the active artist browse response and presenter using weak references and route-generation checks.
+- Added GitHub Actions workflows for JVM tests and compiling the Morphe overlay against Morphe's current source tree.
 
 ## Exact target findings
 
-- UI presenter: `Ljcn` = `MusicImmersiveHeaderPresenter`.
-- Binding method: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.
-- Model registration: `Ljax.b(Class)` registers `Lanxw` with factory key `5`; `Ljbq.a(ViewGroup)` case `5` constructs `Ljcn`.
-- Model: `Lanxw`; it contains header display data but no direct browse-ID string.
-- Context argument: `Ladrb`; the presenter reads `isSideloadedContext`, not artist identity.
+- Artist UI presenter: `Ljcn` = `MusicImmersiveHeaderPresenter`.
+- Presenter binding method: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.
+- Header model registration: `Lanxw` → `Ljbq` switch key `5` → `Ljcn`.
+- Header model `Lanxw` contains display data but no direct browse-ID string or complete artist catalogue.
 - Route event handler: `Lgbb.e(Lakdw;Ljava/util/Map;Lgjv;)V`.
 - Route value: `Lajto.c`, assigned to `Lgbb.m`; `Lgbb.b()` returns the stored value.
-- Artist guard: browse ID begins with `UC` and is longer than the two-character prefix.
+- Artist route guard: browse ID begins with `UC` and is longer than the two-character prefix.
 - `FEmusic_immersive` is the Samples tab, not an artist route.
-- The candidate presenter host is inherited field `Lizx.f`; the displayed artist title is read from the inherited title TextView field `Lizx.g`. Both reads are defensive and fail closed.
+- Browse response handoff: `Lgjc.apply(Ljava/lang/Object;)Ljava/lang/Object;` writes the parsed response wrapper to `Lhbr.h` (`BrowseModel.response`).
+- The wrapper is `Lwed`; its field `a` is the underlying `Lalts` response protobuf. The new Morphe hook is placed immediately after the `Lhbr.h` write and captures `Lwed.a` only while a `UC...` route is active.
+- Preferred hero overlay host: inherited `Lizx.f` (`header_info_container`); displayed artist title: inherited `Lizx.g`.
 
-Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
+Detailed route and presenter findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 
 ## Current status
 
@@ -46,46 +39,45 @@ Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 | Identify artist presenter and binding method | Done |
 | Verify model-to-presenter factory mapping | Done |
 | Trace route identifier from page event | Done |
-| Add Morphe route hook | Implemented; Morphe compile passed |
-| Add post-bind presenter hook | Implemented; Morphe compile pending |
-| Add generation-scoped presenter capture | Implemented; runtime not yet device-tested |\n| Capture artist browse response protobuf | Implemented in source; Morphe compile pending |
-| Compile patch and Music extension in Morphe | Passed in GitHub Actions |
+| Implement route hook | Implemented in overlay |
+| Identify and hook browse-response handoff | Implemented in overlay; compile pending |
+| Capture `Lalts` response protobuf for active artist route | Implemented in extension; compile pending |
+| Implement post-bind presenter capture | Implemented in overlay; compile pending for combined latest revision |
 | BitChord-style catalogue title matcher | Implemented; JVM CI passed |
-| Implement JSON browse-response track-title extractor | Implemented; JVM CI passed, not wired to YTM response yet |\n| Verify `Lgjc.apply` response handoff and `Lwed.a` protobuf field | Verified in target DEX |\n| Parse `Lalts` artist response protobuf into track titles | Not started |
-| Resolve and render Apple artist wordmark | Not started |
+| JSON renderer track-title extractor | Implemented; JVM CI passed; not connected to the app response |
+| Parse `Lalts` artist response protobuf into track titles | Not started |
+| Connect catalogue titles to Apple artist resolver | Not started |
+| Render transparent Apple wordmark over hero | Not started |
 | Build/apply patch against exact 9.47.53.4 APK | Not started |
 | On-device test | Not started |
 
 ## Current implementation behaviour
 
-The Morphe patch has two injection points:
+The Morphe patch has three injection points:
 
-1. `Lgbb.e(...)`: clears the previous route at entry, then publishes the new browse ID immediately after YTM stores it in `Lgbb.m`.
-2. `Ljcn.il(...)`: calls the extension after the presenter has completed binding the `Lanxw` artist model.
+1. `Lgbb.e(...)`: clears the previous route at entry, then publishes the new browse ID immediately after YouTube Music stores it in `Lgbb.m`.
+2. `Lgjc.apply(...)`: after the parsed browse response is stored in `Lhbr.h`, the extension unwraps `Lwed.a` and keeps a weak reference scoped to the current artist browse ID and route generation.
+3. `Ljcn.il(...)`: calls the extension after the presenter has completed binding the `Lanxw` artist header model.
 
-The extension only captures a presenter if the active route is a valid `UC...` artist channel. It uses weak references and a route generation to prevent future asynchronous work from applying to a stale view. Reflection failures are swallowed and leave the stock UI untouched.
+The extension captures the presenter only for a valid `UC...` route. It uses weak references and a route generation to reject stale data after navigation. Reflection failures are designed to leave YouTube Music unchanged.
 
-The exact 9.47.53.4 DEX inspection confirms `Lanxw` is the immersive-header model, not the complete artist page: its presenter binding reads header/title/description/action metadata, but the binding does not provide the artist's song catalogue. The next extraction task must therefore follow the artist page's browse response/shelf data rather than guessing that titles exist on the header model.
+The browse-response hook captures the actual `Lalts` protobuf object, but does not yet parse it. The JSON renderer extractor is a tested helper only; a target-specific protobuf/model traversal is still required to obtain reliable song titles.
 
-This is not yet a user-visible logo feature. No Apple lookup is started until reliable YTM catalogue-title extraction is implemented and verified.
-
-The overlay compile workflow passed against the current Morphe main branch. This verifies Kotlin patch and Java extension compilation against Morphe's current APIs; it does not yet verify fingerprint matching or apply the patch to the target APK.
+This is not yet a user-visible logo feature. No Apple lookup is started, no logo is rendered, and no installable Morphe patch or patched APK exists yet.
 
 ## Remaining engineering steps
 
-1. Confirm the Morphe overlay compiles against the current Morphe patcher/extension APIs.
-2. Run the exact fingerprints against the recovered 9.47.53.4 APK and verify each resolves exactly once.
-3. Parse the captured `Lalts` protobuf from the artist browse response into reliable track titles. The JSON renderer extractor is only a tested helper; it is not yet connected to this protobuf. Do not infer identity from artist name alone.
-4. Verify the hero host is a suitable `ViewGroup` and determine a layout that does not cover controls or the original title.
-5. Connect the resolver to the route-generation and presenter binding token.
-6. Render a transparent logo with `FIT_CENTER`, original-header fallback, and bounded caching.
-7. Build through Morphe and test on-device.
+1. Confirm the latest combined Morphe overlay compiles and that all three fingerprints resolve exactly once against 9.47.53.4.
+2. Inspect the captured `Lalts` response protobuf and implement a conservative artist-track-title extractor.
+3. Connect extracted titles, active browse ID, artist name, and presenter binding token to `AppleArtistLogoResolver`.
+4. Add a transparent, aspect-preserving `FIT_CENTER` wordmark overlay to the verified hero host.
+5. Add bounded caching, cancellation/stale-result protection, and fallback to the stock header.
+6. Build through Morphe and test on-device.
 
 ## Safety behaviour
 
 - Never display a logo for an uncertain artist match.
 - Leave the original YouTube Music header untouched if lookup fails or no suitable logo exists.
 - Run network work off the UI thread.
-- Preserve the logo aspect ratio with `FIT_CENTER`; do not cover controls.
+- Preserve the logo aspect ratio and do not cover header controls.
 - No root, bootloader unlock, or custom ROM should be required.
-- No complete Morphe patch, patched APK, or installable artifact exists yet.
