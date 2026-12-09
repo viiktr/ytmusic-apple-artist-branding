@@ -44,6 +44,7 @@ public final class AppleArtistLogoPatch {
     private static long lookupGeneration = -1L;
     private static WeakReference<ImageView> activeLogoView;
     private static WeakReference<TextView> activeLogoTitle;
+    private static WeakReference<ViewGroup> activeLogoParent;
     private static final AppleArtistLogoResolver LOGO_RESOLVER = new AppleArtistLogoResolver();
     private static final ExecutorService LOGO_WORKER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "ytm-apple-artist-logo");
@@ -338,6 +339,7 @@ public final class AppleArtistLogoPatch {
             title.setVisibility(View.INVISIBLE);
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
+            activeLogoParent = new WeakReference<>(parent);
         };
         if (title.getWidth() > 0 && title.getHeight() > 0) place.run();
         else title.post(place);
@@ -346,10 +348,12 @@ public final class AppleArtistLogoPatch {
     private static void removeActiveLogo() {
         ImageView image = activeLogoView == null ? null : activeLogoView.get();
         TextView title = activeLogoTitle == null ? null : activeLogoTitle.get();
+        ViewGroup parent = activeLogoParent == null ? null : activeLogoParent.get();
         activeLogoView = null;
         activeLogoTitle = null;
-        if (image != null && image.getParent() instanceof ViewGroup) {
-            ((ViewGroup) image.getParent()).getOverlay().remove(image);
+        activeLogoParent = null;
+        if (image != null && parent != null) {
+            parent.getOverlay().remove(image);
         }
         if (title != null) title.setVisibility(View.VISIBLE);
     }
