@@ -11,12 +11,10 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 
 /**
- * Route and presenter bridge for the Apple artist wordmark feature.
+ * Route, browse-response and presenter bridge for the Apple artist wordmark feature.
  *
- * The bridge deliberately does not start a network lookup yet: artist track
- * catalogue extraction is still being verified. It records only a presenter
- * bound while its UC... page route is current. Every route event advances the
- * generation so future asynchronous logo results can be rejected after nav.
+ * The bridge captures the artist-page response object and header binding, but
+ * does not yet extract catalogue titles or start an Apple lookup.
  */
 @SuppressWarnings("unused")
 public final class AppleArtistLogoPatch {
@@ -24,7 +22,10 @@ public final class AppleArtistLogoPatch {
 
     private static String activeBrowseId;
     private static long routeGeneration;
-    private static BoundHeader lastBoundHeader;\n    private static WeakReference<Object> activeBrowseResponse;\n    private static String responseBrowseId;\n    private static long responseGeneration;
+    private static BoundHeader lastBoundHeader;
+    private static WeakReference<Object> activeBrowseResponse;
+    private static String responseBrowseId;
+    private static long responseGeneration;
 
     private AppleArtistLogoPatch() {
     }
@@ -35,6 +36,9 @@ public final class AppleArtistLogoPatch {
             routeGeneration++;
             activeBrowseId = null;
             lastBoundHeader = null;
+            activeBrowseResponse = null;
+            responseBrowseId = null;
+            responseGeneration = 0L;
         }
     }
 
@@ -42,7 +46,37 @@ public final class AppleArtistLogoPatch {
     public static void setActiveBrowseId(String browseId) {
         synchronized (LOCK) {
             activeBrowseId = isArtistBrowseId(browseId) ? browseId.trim() : null;
-            // Do not advance generation here: clear+publish are one route event.
+            activeBrowseResponse = null;
+            responseBrowseId = null;
+            responseGeneration = 0L;
+            // clear+publish are one route event; do not advance generation twice.
+        }
+    }
+
+    /**
+     * Injected after BrowseController copies the parsed response wrapper into
+     * BrowseModel.response. In this target version the wrapper is Lwed and its
+     * field "a" contains the Lalts browse-response protobuf.
+     */
+    public static void onBrowseResponseBound(Object responseWrapper) {
+        if (responseWrapper == null) return;
+        Object response = readObjectField(responseWrapper, "a");
+        if (response == null) response = responseWrapper;
+        synchronized (LOCK) {
+            if (activeBrowseId == null) return;
+            activeBrowseResponse = new WeakReference<>(response);
+            responseBrowseId = activeBrowseId;
+            responseGeneration = routeGeneration;
+        }
+    }
+
+    /** Returns the current artist browse response, or null after navigation. */
+    public static Object getCurrentBrowseResponse() {
+        synchronized (LOCK) {
+            if (activeBrowseResponse == null || activeBrowseId == null
+                    || responseGeneration != routeGeneration
+                    || !activeBrowseId.equals(responseBrowseId)) return null;
+            return activeBrowseResponse.get();
         }
     }
 
