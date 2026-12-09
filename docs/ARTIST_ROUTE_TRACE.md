@@ -16,56 +16,66 @@ Its binding method is:
 
 The method casts its model to `Lanxw` and binds the artist header's title, description, subscription information, images, and specialty actions. The class fields include:
 
-- Header image views and image container.
+- Two `ImageView` fields.
+- Header-related `View` fields.
 - Artist description `YouTubeTextView`.
 - Subscriber-count `TextView`.
 - Subscribe button.
-- Subscription-info container.
 - Play and Radio specialty-button containers and labels.
 
-The constructor resolves these views from the presenter's layout. A decompiled reference copy of this same named presenter confirms the layout resource is `immersive_header` and shows the subscriber count, Subscribe button, artist description, Play action, and Radio action being populated by the binding method. The external decompilation is used as corroboration only; the target APK's class, method, field types, and method bodies were inspected independently.
+The constructor resolves these views from the presenter's layout. A decompiled reference copy of this same named presenter corroborates the `immersive_header` layout and its artist-specific semantics. The external decompilation is corroboration only; the target APK's class, method, field types, and method bodies were inspected independently.
 
-The exact target-version factory mapping is also verified: `Ljax.b(Class)` registers model class `Lanxw` with an `Ljbq` factory instance using switch key `5`; `Ljbq.a(ViewGroup)` case `5` constructs `Ljcn`. Thus the actual `Lanxw` model is routed to this presenter by the app's model-to-view factory.
-
-The target `Lanxw` protobuf field layout corresponds structurally to the model used by that decompiled presenter. This is not a generic banner presenter: it is the artist-style immersive header.
+The exact target-version factory mapping is verified: `Ljax.b(Class)` registers model class `Lanxw` with an `Ljbq` factory instance using switch key `5`; `Ljbq.a(ViewGroup)` case `5` constructs `Ljcn`.
 
 ## 2. Artist identity is not in the header model
 
 The `Lanxw` model contains display fields and nested header metadata, but no direct string browse-ID field. The presenter receives `Ladrb` as its context argument; the binding method reads `isSideloadedContext` from it, not an artist ID.
 
-Therefore, the presenter method alone cannot safely decide which artist it is rendering. A route identity must be supplied from outside the header model.
+Therefore, the presenter method alone cannot safely decide which artist it is rendering. Route identity must be supplied from outside the header model.
 
-## 3. Upstream current-page identity source found
+## 3. Page-event route source verified in the target DEX
 
-In the exact target APK, class `Lgbb` has:
+Class `Lgbb` contains:
 
+- `e(Lakdw;Ljava/util/Map;Lgjv;)V`, the page-event handler.
 - `b()Ljava/lang/String;`, which returns its string field `m`.
-- `e(Lakdw;Ljava/util/Map;Lgjv;)V`, which extracts a route identifier from page metadata and writes it to field `m`.
 
-The route value is obtained from the `Lajto.c` field in the page metadata. This gives us an upstream source for the active page identifier, separate from the header model.
+Within `Lgbb.e(...)`, the route metadata is read from `Lajto.c`. The resulting string is assigned to `Lgbb.m`; `Lgbb.b()` returns that stored value. This is the route lifecycle point to hook, rather than trying to derive the browse ID from `Lanxw` or `Ladrb`.
 
-A public decompiled reference implementation of the corresponding page controller corroborates the semantics: its matching getter returns the active route string, and its route handler checks IDs beginning with `UC` when dispatching artist-channel pages. The target's corresponding class/method structure and field assignment were verified directly in the 9.47.53.4 DEX.
+A public decompiled reference implementation of the corresponding page controller corroborates the semantics: artist-channel pages are dispatched when the browse ID begins with `UC`. The target-version route field read, assignment, and getter were inspected directly in the 9.47.53.4 DEX.
 
-This gives a viable artist-only discriminator: the active page route should be an artist channel browse ID beginning with `UC`. Do not treat every immersive header or every music endpoint as an artist page.
+**Proposed bytecode bridge:** inject the extension callback immediately after the `Lgbb.m` assignment in `Lgbb.e(...)`, passing the already-read route string. This is intended to run for each page event so non-artist pages clear the state too. The callback has not yet been injected or runtime-tested.
 
-## 4. Important route correction
+## 4. Artist route guard and stale-result protection
 
-`FEmusic_immersive` is used for YouTube Music's Samples tab. It is **not** an artist-page discriminator and must not be used to gate the logo patch.
+The only supported artist discriminator for the first implementation is a non-empty browse ID beginning with `UC`. `FEmusic_immersive` is YouTube Music's Samples tab and is explicitly not an artist-page discriminator. Album, playlist, search, home, Samples, and other special routes must clear the artist state.
 
-Artist channel pages use channel browse IDs beginning with `UC`. Other special artist routes (for example listening-review/community pages) should remain unsupported until separately verified.
+The repository now contains `ArtistRouteState`, a platform-independent state holder:
+- Every page event increments a generation.
+- A `UC...` route becomes the active artist route.
+- Any other or null route clears the active artist route.
+- Async work captures a `Snapshot`; the result is valid only if its generation and route still match.
+- Explicit `clear()` invalidates outstanding work.
 
-## 5. Remaining integration question
+Unit tests cover the route guard, navigation to non-artist pages, repeated route events, and explicit clearing. This helper is not yet wired into Morphe or the app.
 
-The artist presenter, its exact model-to-view factory mapping, and the upstream current-page identifier source are now identified. What is not yet verified is the safest way to bridge the active `Lgbb` page identifier to `Ljcn.il` in the Morphe extension without relying on a stale global value during navigation or view reuse.
+## 5. Remaining integration questions
 
-The next implementation step is to inject a narrowly scoped route-state bridge: update it when `Lgbb.e` completes, then have the `Ljcn.il` hook proceed only when the current route is a `UC...` artist page. The bridge must be cleared or invalidated on page changes/unbinds, and it must not affect album, playlist, Samples, search, or other headers.
+The following must be verified before the patch is considered implemented:
 
-## 6. Hook decision
+1. Which of the presenter's two `ImageView` fields and frame containers correspond to the visible hero image area in the actual `immersive_header` resource.
+2. Which `Lanxw` fields or associated page data provide enough YTM catalogue titles to prove Apple artist identity.
+3. How to associate an async logo result with the exact presenter/view binding, in addition to the route generation, so recycled views cannot show stale logos.
 
-Preferred UI binding hook: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.
+The route event source and artist presenter are identified, but the overlay host and catalogue extraction are not complete.
 
-Preferred identity source: `Lgbb.b()` / field `Lgbb.m`, populated by `Lgbb.e(...)`.
+## 6. Morphe integration shape
 
-Guard: current browse ID begins with `UC`.
+Morphe's current music patch architecture uses:
+- Kotlin patch definitions under `patches/src/main/kotlin/app/morphe/patches/music/`.
+- Java runtime code under `extensions/music/src/main/java/app/morphe/extension/music/`.
+- Injected extension calls from the Kotlin patch into the Java runtime class.
 
-Do not implement the logo overlay until the route-state bridge and its lifecycle are verified. No Morphe patch has been built yet.
+The feature will remain in this repository. A reproducible CI workflow can overlay the patch and extension sources into a clean Morphe patches checkout for building; the project owner does not need a laptop or local Android build setup.
+
+No integrated Morphe patch or installable artifact has been built yet.
