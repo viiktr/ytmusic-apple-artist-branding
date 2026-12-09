@@ -40,14 +40,14 @@ Detailed route and presenter findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRAC
 | Verify model-to-presenter factory mapping | Done |
 | Trace route identifier from page event | Done |
 | Implement route hook | Implemented in overlay |
-| Identify and hook browse-response handoff | Implemented in overlay; compile pending |
-| Capture `Lalts` response protobuf for active artist route | Implemented in extension; compile pending |
+| Identify and hook browse-response handoff | Implemented in overlay; previous combined revision compiled successfully; latest revision under CI |
+| Capture `Lalts` response protobuf for active artist route | Implemented in extension; latest revision under CI |
 | Implement post-bind presenter capture | Implemented in overlay; compile pending for combined latest revision |
 | BitChord-style catalogue title matcher | Implemented; JVM CI passed |
 | JSON renderer track-title extractor | Implemented; JVM CI passed; not connected to the app response |
-| Parse `Lalts` artist response protobuf into track titles | Not started |
-| Connect catalogue titles to Apple artist resolver | Not started |
-| Render transparent Apple wordmark over hero | Not started |
+| Parse `Lalts` artist response protobuf into track titles | First-pass bounded reflection extractor added; live response verification pending |
+| Connect catalogue titles to Apple artist resolver | Connected in extension; runtime validation pending |
+| Render transparent Apple wordmark over hero | ImageView overlay implementation added to title slot; runtime/layout validation pending |
 | Build/apply patch against exact 9.47.53.4 APK | Not started |
 | On-device test | Not started |
 
@@ -61,9 +61,9 @@ The Morphe patch has three injection points:
 
 The extension captures the presenter only for a valid `UC...` route. It uses weak references and a route generation to reject stale data after navigation. Reflection failures are designed to leave YouTube Music unchanged.
 
-The browse-response hook captures the actual `Lalts` protobuf object, but does not yet parse it. The JSON renderer extractor is a tested helper only; a target-specific protobuf/model traversal is still required to obtain reliable song titles.
+The browse-response hook captures the actual `Lalts` protobuf object. A bounded reflection-only first-pass extractor now searches generated protobuf message subtrees for title text associated with a YouTube video ID. It runs on a worker thread and publishes results only if the route generation is still current. This heuristic has not yet been verified against a captured live artist response, so catalogue extraction remains provisional.
 
-This is not yet a user-visible logo feature. No Apple lookup is started, no logo is rendered, and no installable Morphe patch or patched APK exists yet.
+The extension now starts the Apple catalogue resolver only after both an artist header and non-empty extracted catalogue evidence are available. It downloads a returned wordmark off the UI thread and overlays it in the existing artist-title slot while preserving the original title as the fallback. The implementation is not yet device-validated; no installable patch artifact has been built or tested on-device.
 
 ## Remaining engineering steps
 
