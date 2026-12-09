@@ -39,7 +39,7 @@ Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 | Verify model-to-presenter factory mapping | Done |
 | Trace route identifier from page event | Done |
 | Implement and test generation-scoped route-state logic | Done |
-| Verify safe hero image/container view for overlay | In progress |
+| Identify preferred hero overlay container | Done |
 | Extract YTM catalogue titles for identity matching | Not started |
 | Implement Morphe Kotlin patch and Java extension hook | Not started |
 | Build against 9.47.53.4 and test on-device | Not started |
@@ -48,7 +48,7 @@ The route-state helper is groundwork, not yet connected to the app. The remainin
 
 ## Remaining engineering steps
 
-1. Map the presenter's image views and frame containers to the actual `immersive_header` resources.
+1. Add and test the overlay on the inherited `header_info_container` (`Lizx.f`) FrameLayout; it is the preferred hero host, with source image views left intact.
 2. Extract artist catalogue titles from the `Lanxw` model or its associated page data; do not infer identity from the artist name alone.
 3. Add a Morphe patch hook after the route string is assigned in `Lgbb.e(...)`, updating route state for every page event.
 4. Add a hook after `Ljcn.il(...)` completes binding; attach the wordmark only to the verified hero container.
