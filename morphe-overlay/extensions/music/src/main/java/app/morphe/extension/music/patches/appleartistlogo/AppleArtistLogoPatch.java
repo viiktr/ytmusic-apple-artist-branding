@@ -312,7 +312,7 @@ public final class AppleArtistLogoPatch {
             host.post(() -> {
                 if (!isCurrentBinding(header.browseId, header.generation, host, title)
                         || title.getParent() == null) return;
-                renderLogo(title, bitmap);
+                renderLogo(header, title, bitmap);
             });
         });
     }
@@ -338,7 +338,7 @@ public final class AppleArtistLogoPatch {
     }
 
     /** Overlay the wordmark in the exact title slot without changing header layout. */
-    private static void renderLogo(TextView title, Bitmap bitmap) {
+    private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
         if (!(title.getParent() instanceof ViewGroup)) return;
         ViewGroup parent = (ViewGroup) title.getParent();
         ImageView image = new ImageView(title.getContext());
@@ -349,7 +349,12 @@ public final class AppleArtistLogoPatch {
         image.setClickable(false);
 
         Runnable place = () -> {
-            if (title.getParent() != parent || title.getWidth() <= 0 || title.getHeight() <= 0) return;
+            // The title can be rebound while its first layout pass is pending.
+            // Re-check the route and presenter binding on the UI thread.
+            if (!isCurrentBinding(header.browseId, header.generation,
+                    header.host.get(), title)
+                    || title.getParent() != parent
+                    || title.getWidth() <= 0 || title.getHeight() <= 0) return;
             image.layout(title.getLeft(), title.getTop(), title.getRight(), title.getBottom());
             parent.getOverlay().add(image);
             title.setVisibility(View.INVISIBLE);
@@ -362,16 +367,23 @@ public final class AppleArtistLogoPatch {
     }
 
     private static void removeActiveLogo() {
-        ImageView image = activeLogoView == null ? null : activeLogoView.get();
-        TextView title = activeLogoTitle == null ? null : activeLogoTitle.get();
-        ViewGroup parent = activeLogoParent == null ? null : activeLogoParent.get();
+        final ImageView image = activeLogoView == null ? null : activeLogoView.get();
+        final TextView title = activeLogoTitle == null ? null : activeLogoTitle.get();
+        final ViewGroup parent = activeLogoParent == null ? null : activeLogoParent.get();
         activeLogoView = null;
         activeLogoTitle = null;
         activeLogoParent = null;
-        if (image != null && parent != null) {
-            parent.getOverlay().remove(image);
-        }
-        if (title != null) title.setVisibility(View.VISIBLE);
+
+        if (image == null && title == null) return;
+
+        // Route callbacks are not guaranteed to run on Android's main thread.
+        // Perform all ViewOverlay and visibility mutations through View.post().
+        Runnable cleanup = () -> {
+            if (image != null && parent != null) parent.getOverlay().remove(image);
+            if (title != null) title.setVisibility(View.VISIBLE);
+        };
+        if (parent != null) parent.post(cleanup);
+        else if (title != null) title.post(cleanup);
     }
 
     private static final class BoundHeader {
