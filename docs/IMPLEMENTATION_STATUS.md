@@ -49,7 +49,8 @@ Detailed route and presenter findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRAC
 | Parse `Lalts` artist response protobuf into track titles | First-pass bounded reflection extractor added; live response verification pending |
 | Connect catalogue titles to Apple artist resolver | Connected in extension; compile passed; runtime validation pending |
 | Render transparent Apple wordmark over hero | ImageView overlay implementation compiled; runtime/layout validation pending |
-| Build Morphe patch bundle | Done; three `.mpp` files uploaded as artifact `16328475919` |\n| Apply bundle to exact 9.47.53.4 APK | Not yet verified |
+| Build Morphe patch bundle | Done; three `.mpp` files uploaded as artifact `16328475919` |
+| Apply bundle to exact 9.47.53.4 APK | Not yet verified |
 | On-device test | Not started |
 
 ## Current implementation behaviour
