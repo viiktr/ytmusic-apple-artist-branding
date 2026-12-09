@@ -91,7 +91,7 @@ public final class AppleArtistLogoResolver {
             if (page == null || page.isEmpty()) {
                 page = "https://music.apple.com/us/artist/" + matchedArtistId;
             }
-            page = page.split("\\\\?", 2)[0];
+            page = page.split("\\?", 2)[0];
 
             String html = get(page);
             Result result = parseArtistPage(matchedArtistId, page, html);
