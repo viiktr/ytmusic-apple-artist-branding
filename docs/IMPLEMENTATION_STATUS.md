@@ -14,7 +14,7 @@ Last updated: 2026-12-09
 - Added Morphe route, browse-response, and post-bind presenter hooks in the project overlay.
 - Added an extension bridge that stores the active artist browse response and presenter using weak references and route-generation checks.
 - Added GitHub Actions workflows for JVM tests and compiling the Morphe overlay against Morphe's current source tree.
-- Built the combined Morphe patch bundle successfully on 2026-12-09; GitHub Actions uploaded three `.mpp` files (36.9 MB artifact, run `48388849608`, artifact `16328475919`, expires 2026-12-23).
+- Built the combined Morphe patch bundle successfully on 2026-12-09; latest successful run `48394893172` uploaded the three `.mpp` files as artifact `16329479371` (36.9 MB, expires 2026-12-23). The exact-target download step in that run failed with HTTP 403, so the patch-application step was correctly skipped.
 
 ## Exact target findings
 
@@ -36,7 +36,7 @@ Detailed route and presenter findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRAC
 
 | Item | Status |
 |---|---|
-| Recover exact target APK | Done |
+| Inspect exact target APK during earlier analysis | Done; SHA-256 recorded, but binary is not currently available to the CI runner |
 | Identify artist presenter and binding method | Done |
 | Verify model-to-presenter factory mapping | Done |
 | Trace route identifier from page event | Done |
@@ -49,8 +49,8 @@ Detailed route and presenter findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRAC
 | Parse `Lalts` artist response protobuf into track titles | First-pass bounded reflection extractor added; live response verification pending |
 | Connect catalogue titles to Apple artist resolver | Connected in extension; compile passed; runtime validation pending |
 | Render transparent Apple wordmark over hero | ImageView overlay implementation compiled; runtime/layout validation pending |
-| Build Morphe patch bundle | Done; three `.mpp` files uploaded as artifact `16328475919` |
-| Apply bundle to exact 9.47.53.4 APK | Not yet verified |
+| Build Morphe patch bundle | Done; three `.mpp` files uploaded as artifact `16329479371` (latest successful run) |
+| Download/verify exact 9.47.53.4 APK in CI | Blocked: APKPure endpoint returns HTTP 403; expected SHA-256 has not been verified in this run |\n| Apply bundle to exact 9.47.53.4 APK | Skipped because exact APK download/verification failed |
 | On-device test | Not started |
 
 ## Current implementation behaviour
@@ -65,7 +65,7 @@ The extension captures the presenter only for a valid `UC...` route. It uses wea
 
 The browse-response hook captures the actual `Lalts` protobuf object. A bounded reflection-only first-pass extractor now searches generated protobuf message subtrees for title text associated with a YouTube video ID. It runs on a worker thread and publishes results only if the route generation is still current. This heuristic has not yet been verified against a captured live artist response, so catalogue extraction remains provisional.
 
-The extension now starts the Apple catalogue resolver only after both an artist header and non-empty extracted catalogue evidence are available. It downloads a returned wordmark off the UI thread and overlays it in the existing artist-title slot while preserving the original title as the fallback. The implementation is not yet device-validated; no installable patch artifact has been built or tested on-device.
+The extension now starts the Apple catalogue resolver only after both an artist header and non-empty extracted catalogue evidence are available. It downloads a returned wordmark off the UI thread and overlays it in the existing artist-title slot while preserving the original title as the fallback. The Morphe bundle compiles and is available as a CI artifact, but the exact target APK could not be downloaded by CI (HTTP 403), so patch application has not been verified. The implementation is not device-validated.
 
 ## Remaining engineering steps
 
