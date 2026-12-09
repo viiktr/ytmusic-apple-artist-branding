@@ -23,7 +23,7 @@ The method casts its model to `Lanxw` and binds the artist header's title, descr
 - Subscribe button.
 - Play and Radio specialty-button containers and labels.
 
-The constructor resolves these views from the presenter's layout. A decompiled reference copy of this same named presenter corroborates the `immersive_header` layout and its artist-specific semantics. The external decompilation is corroboration only; the target APK's class, method, field types, and method bodies were inspected independently.
+The constructor resolves these views from the presenter's layout. The inherited `Lizx.f` field is populated by the base presenter constructor using `R.id.header_info_container`. The decompiled reference layout shows this is a `FrameLayout` containing `wide_thumbnail`, `circle_thumbnail_container` (and `circle_thumbnail`), the header shadow, and the scrim. This is the preferred overlay host: adding a transparent `ImageView` as its final child layers the wordmark over the hero area while keeping the title, subscribe controls, and Play/Radio buttons below it. The external decompilation corroborates the target class structure; the target APK's presenter/base-class fields and constructor flow were inspected independently. The final overlay injection still needs a Morphe build and runtime test.
 
 The exact target-version factory mapping is verified: `Ljax.b(Class)` registers model class `Lanxw` with an `Ljbq` factory instance using switch key `5`; `Ljbq.a(ViewGroup)` case `5` constructs `Ljcn`.
 
@@ -61,13 +61,13 @@ Unit tests cover the route guard, navigation to non-artist pages, repeated route
 
 ## 5. Remaining integration questions
 
-The following must be verified before the patch is considered implemented:
+The following must be completed before the patch is considered implemented:
 
-1. Which of the presenter's two `ImageView` fields and frame containers correspond to the visible hero image area in the actual `immersive_header` resource.
+1. The preferred hero overlay host is now identified as the inherited `header_info_container` (`Lizx.f`), which is a `FrameLayout`; add the overlay there rather than replacing either source `ImageView`.
 2. Which `Lanxw` fields or associated page data provide enough YTM catalogue titles to prove Apple artist identity.
 3. How to associate an async logo result with the exact presenter/view binding, in addition to the route generation, so recycled views cannot show stale logos.
 
-The route event source and artist presenter are identified, but the overlay host and catalogue extraction are not complete.
+The route event source, artist presenter, and preferred hero overlay host are identified. Catalogue-title extraction and per-view async-result ownership are not complete.
 
 ## 6. Morphe integration shape
 
