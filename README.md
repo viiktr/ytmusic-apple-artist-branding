@@ -26,8 +26,10 @@ Explore a header treatment that can display an artist logo/wordmark in place of 
 - [x] Identify the shared avatar component referenced by the serialized header resource.
 - [x] Identify the immersive/visual header presenter paths in the target DEX.
 - [x] Inspect BitChord's Apple artist-logo and handwritten-signature implementation.
+- [x] Add an initial Apple artist-logo resolver with catalogue-title matching and browse-ID caching.
+- [ ] Compile and test the resolver against live Apple artist pages.
 - [ ] Disassemble the exact 9.47.52 presenter methods and verify the image-layer hook.
-- [ ] Implement a version-specific patch.
+- [ ] Implement the version-specific artist-header patch and signature fallback.
 - [ ] Build and test a patched APK.
 </details>
 
@@ -36,6 +38,8 @@ No patched APK is available yet. Do not install anything from this repository as
 ## Repository layout
 
 - `docs/RESEARCH.md` — verified APK observations and investigation notes.
+- `docs/IMPLEMENTATION_STATUS.md` — what is implemented, what remains unverified, and the next engineering steps.
+- `android/src/main/java/dev/viiktr/ytmusicbranding/AppleArtistLogoResolver.java` — initial Apple logo lookup implementation (not yet integrated into YT Music).
 - `docs/BITCHORD_PORT.md` — BitChord's Apple title-logo/signature lookup and the concrete YouTube Music port plan.
 - `docs/DESIGN.md` — intended behavior and implementation constraints.
 - `patch/` — version-specific patch implementation (to be added after the hook point is verified).
