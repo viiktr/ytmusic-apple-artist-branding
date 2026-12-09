@@ -10,7 +10,7 @@ SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`
 - The EML resource bundle contains `music_page_header.eml-js_d07c6d42fca25f93` (292,659 bytes).
 - The bundle contains readable component references including `music_page_header.list_item.$0`, `avatar.eml`, and `music_hero_teaser_card`.
 - Related resources include `music_blurred_background_header`, `music_colored_background_header`, and `music_shelf_header`.
-- DEX class definitions and method bodies have now been inspected for the three presenter leads. The names are not merely string-table hits.
+- Presenter class definitions and method bodies have been inspected in the target DEX.
 
 ## Presenter identification
 
@@ -18,33 +18,49 @@ The relevant obfuscated classes are in `classes3.dex`:
 
 | Class | Verified presenter name | Role indicated by its implementation |
 |---|---|---|
-| `Ljcn` | `MusicImmersiveHeaderPresenter` | Immersive hero/header; multiple image views, title/subtitle text, action button, and header action containers |
-| `Ljew` | `MusicVisualHeaderPresenter` | Visual header; separate image and text binding path |
-| `Ljcc` | `MusicElementHeaderPresenter` | Generic element-header presenter; not the preferred artist-hero hook |
+| `Ljcn` | `MusicImmersiveHeaderPresenter` | Artist-style immersive header with subscriber count, Subscribe button, description, and Play/Radio actions |
+| `Ljew` | `MusicVisualHeaderPresenter` | Separate visual-header implementation |
+| `Ljcc` | `MusicElementHeaderPresenter` | Generic element-header implementation; not the preferred artist-header hook |
 
-### Strongest artist-hero hook candidate
+### Verified artist-header binding method
 
 `Ljcn.il(Ladrb;Ljava/lang/Object;)V` is the model-binding method for `MusicImmersiveHeaderPresenter`.
 
 Verified behaviour:
 
-- The method casts its model argument to `Lanxw`.
-- It binds the `Lanxw.c` rich-text field into the presenter's title `TextView`.
-- It binds additional rich-text and action fields, including a button label.
-- It updates the presenter's image/header content and action containers.
-- The class constructor resolves its own header image views, text views, button, and layout containers.
-- The factory method `Ljbq.a(ViewGroup)` contains the construction path for `Ljcn`, so this is an instantiated presenter, not dead metadata.
-- `Ljcn` also has a thumbnail/layout method `j(I)V` that reads the immersive model's thumbnail data and updates its image views.
+- Casts the model argument to `Lanxw`.
+- Binds the header title and description.
+- Binds subscriber-count and subscription information.
+- Binds Play/Radio specialty actions.
+- Updates the header images and containers.
+- The constructor resolves the corresponding image views, text views, Subscribe button, and specialty-action containers.
 
-This makes `Ljcn.il(...)`, after the original binding completes, the best current injection-point candidate for an artist-style immersive hero. The alternative `Ljcc` path is a generic element header, while `Ljew` is a distinct visual-header path.
+A decompiled reference copy of the same named presenter corroborates the layout resource (`immersive_header`) and the artist-specific controls. The exact target APK's class, method, and model field layout were inspected independently; the external source is corroboration, not a substitute for target inspection.
 
-## What is not yet proven
+## Artist identity and route trace
 
-- The APK contains the `FEmusic_immersive` and `FEmusic_immersive_preview` route markers, and the immersive presenter consumes the `Lanxw` header model. The exact runtime mapping from those browse routes to this presenter has not yet been demonstrated end-to-end.
-- The `Lanxw` model fields exposed by the presenter do not include an obvious artist browse ID. The binding method receives an `Ladrb` context object, but the inspected code only reads the `isSideloadedContext` flag from it.
-- Therefore, the presenter is identified and the model-binding method is verified, but a strict artist-only identity guard and browse-ID/catalogue-title source are still outstanding. Do not attach a logo to every immersive header until that guard is established.
-- The EML-JS file remains a serialized component bundle, not ordinary standalone JavaScript. It is not currently the preferred hook route.
+The header model `Lanxw` does not expose a direct browse-ID string field. The `Ladrb` context argument is read for `isSideloadedContext`, not for artist identity.
 
-## Engineering consequence
+An upstream route source was identified in the target APK:
 
-Proceed by tracing the immersive browse response and its surrounding page context to the `Ljcn` binding call. Establish how to distinguish an artist page and obtain its browse ID plus catalogue evidence. Then hook `Ljcn.il` after the original method, only for a positively identified artist page. Preserve the existing header unchanged for non-artist pages, ambiguous matches, missing logos, or lookup failures.
+- `Lgbb.b()Ljava/lang/String;` returns the current route string stored in field `m`.
+- `Lgbb.e(Lakdw;Ljava/util/Map;Lgjv;)V` extracts the route identifier from `Lajto.c` in the page metadata and writes it to `Lgbb.m`.
+
+A decompiled reference implementation of the corresponding page controller corroborates that route IDs beginning with `UC` are artist-channel pages. This supports a `UC...`-only artist guard, subject to verifying the bridge from the `Lgbb` instance to the presenter hook.
+
+### Route correction
+
+`FEmusic_immersive` is used for YouTube Music's Samples tab. It is not an artist-page discriminator and must not be used as the logo patch guard.
+
+## Hook decision and remaining gap
+
+- Preferred UI hook: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.
+- Preferred identity source: `Lgbb.b()` / `Lgbb.m`.
+- Intended guard: current browse ID begins with `UC`.
+- Remaining verification: safely bridge the active route ID to the presenter, with correct invalidation on page changes and presenter reuse.
+
+The earlier note that `Ljbq.a(ViewGroup)` itself constructs `Ljcn` was too strong: its inspected method body did not establish that direct construction path. The exact presenter is real and its UI binding is verified, but the factory/route-to-presenter registration chain still needs a precise target-version trace.
+
+The EML-JS file remains a serialized component bundle, not ordinary standalone JavaScript. It is not currently the preferred hook route.
+
+See [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md) for the detailed route findings.
