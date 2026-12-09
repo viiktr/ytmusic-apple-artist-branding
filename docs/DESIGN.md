@@ -17,7 +17,7 @@ This is a visual customization only. It must not alter playback, account behavio
 
 ## Constraints
 
-- First implementation target: YouTube Music 9.47.52 (94752240), ARM64.
+- First implementation target: YouTube Music 9.47.53.4 (94753240), ARM64.
 - No root requirement.
 - No assumptions that the same patch applies to other versions or ABIs.
 - Do not replace app signing or distribute Google's APK.
