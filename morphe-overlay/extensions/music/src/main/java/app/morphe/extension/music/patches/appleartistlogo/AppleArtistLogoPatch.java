@@ -116,8 +116,10 @@ public final class AppleArtistLogoPatch {
         }
 
         // Protobuf traversal is bounded and runs away from YTM's UI callback.
+        // Capture the resolved protobuf object in an effectively-final reference for the worker.
+        final Object capturedResponse = response;
         CATALOGUE_WORKER.execute(() -> {
-            List<String> titles = ArtistCatalogueIntrospector.extract(response);
+            List<String> titles = ArtistCatalogueIntrospector.extract(capturedResponse);
             if (titles.isEmpty()) return;
             synchronized (LOCK) {
                 if (generation == routeGeneration && sequence == responseSequence
