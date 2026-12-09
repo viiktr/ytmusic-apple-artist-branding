@@ -4,8 +4,17 @@
  */
 package app.morphe.extension.music.patches.appleartistlogo;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -18,8 +27,8 @@ import java.util.concurrent.Executors;
 /**
  * Route, browse-response and presenter bridge for the Apple artist wordmark feature.
  *
- * The bridge captures the artist-page response object and header binding, but
- * does not yet extract catalogue titles or start an Apple lookup.
+ * Captures the active artist route, extracts catalogue evidence, resolves a
+ * verified Apple artist wordmark, and overlays it on the existing title view.
  */
 @SuppressWarnings("unused")
 public final class AppleArtistLogoPatch {
@@ -32,6 +41,15 @@ public final class AppleArtistLogoPatch {
     private static String responseBrowseId;
     private static long responseGeneration;
     private static List<String> activeCatalogueTitles = Collections.emptyList();
+    private static long lookupGeneration = -1L;
+    private static WeakReference<ImageView> activeLogoView;
+    private static WeakReference<TextView> activeLogoTitle;
+    private static final AppleArtistLogoResolver LOGO_RESOLVER = new AppleArtistLogoResolver();
+    private static final ExecutorService LOGO_WORKER = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "ytm-apple-artist-logo");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final ExecutorService CATALOGUE_WORKER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "ytm-artist-catalogue");
         thread.setDaemon(true);
@@ -43,6 +61,7 @@ public final class AppleArtistLogoPatch {
 
     /** Called at the beginning of each YTM route metadata update. */
     public static void clearActiveBrowseId() {
+        removeActiveLogo();
         synchronized (LOCK) {
             routeGeneration++;
             activeBrowseId = null;
@@ -51,17 +70,20 @@ public final class AppleArtistLogoPatch {
             responseBrowseId = null;
             responseGeneration = 0L;
             activeCatalogueTitles = Collections.emptyList();
+            lookupGeneration = -1L;
         }
     }
 
     /** Called immediately after YTM stores the newly parsed route ID. */
     public static void setActiveBrowseId(String browseId) {
+        removeActiveLogo();
         synchronized (LOCK) {
             activeBrowseId = isArtistBrowseId(browseId) ? browseId.trim() : null;
             activeBrowseResponse = null;
             responseBrowseId = null;
             responseGeneration = 0L;
             activeCatalogueTitles = Collections.emptyList();
+            lookupGeneration = -1L;
             // clear+publish are one route event; do not advance generation twice.
         }
     }
@@ -98,6 +120,7 @@ public final class AppleArtistLogoPatch {
                     activeCatalogueTitles = Collections.unmodifiableList(new ArrayList<>(titles));
                 }
             }
+            maybeResolveAndRender(generation);
         });
     }
 
@@ -139,8 +162,9 @@ public final class AppleArtistLogoPatch {
         }
 
         View host = readViewField(presenter, "f");
-        String artistName = readTextField(presenter, "g");
-        if (host == null || artistName == null || artistName.trim().isEmpty()) {
+        TextView title = readTextViewField(presenter, "g");
+        String artistName = title == null ? null : title.getText().toString();
+        if (host == null || title == null || artistName == null || artistName.trim().isEmpty()) {
             return;
         }
 
@@ -152,9 +176,11 @@ public final class AppleArtistLogoPatch {
                     browseId,
                     generation,
                     new WeakReference<>(host),
+                    new WeakReference<>(title),
                     artistName.trim()
             );
         }
+        maybeResolveAndRender(generation);
     }
 
     /** True only for a YouTube artist channel browse ID. */
@@ -220,7 +246,7 @@ public final class AppleArtistLogoPatch {
         return null;
     }
 
-    private static String readTextField(Object presenter, String fieldName) {
+    private static TextView readTextViewField(Object presenter, String fieldName) {
         try {
             Class<?> type = presenter.getClass();
             while (type != null) {
@@ -228,7 +254,7 @@ public final class AppleArtistLogoPatch {
                     Field field = type.getDeclaredField(fieldName);
                     field.setAccessible(true);
                     Object value = field.get(presenter);
-                    return value instanceof TextView ? ((TextView) value).getText().toString() : null;
+                    return value instanceof TextView ? (TextView) value : null;
                 } catch (NoSuchFieldException ignored) {
                     type = type.getSuperclass();
                 }
@@ -239,16 +265,108 @@ public final class AppleArtistLogoPatch {
         return null;
     }
 
+
+    /** Start Apple lookup only when both the header and catalogue evidence exist. */
+    private static void maybeResolveAndRender(long generation) {
+        final BoundHeader header;
+        final List<String> titles;
+        synchronized (LOCK) {
+            if (generation != routeGeneration || activeBrowseId == null
+                    || responseGeneration != generation || activeCatalogueTitles.isEmpty()
+                    || lastBoundHeader == null || lastBoundHeader.generation != generation
+                    || lookupGeneration == generation) return;
+            lookupGeneration = generation;
+            header = lastBoundHeader;
+            titles = new ArrayList<>(activeCatalogueTitles);
+        }
+
+        LOGO_WORKER.execute(() -> {
+            AppleArtistLogoResolver.Result result =
+                    LOGO_RESOLVER.resolve(header.browseId, header.artistName, titles);
+            if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) return;
+            Bitmap bitmap = downloadLogo(result.logoUrl);
+            if (bitmap == null) return;
+
+            View host = header.host.get();
+            TextView title = header.title.get();
+            if (host == null || title == null || !isCurrentBinding(header.browseId,
+                    header.generation, host)) return;
+
+            host.post(() -> {
+                if (!isCurrentBinding(header.browseId, header.generation, host)
+                        || title.getParent() == null) return;
+                renderLogo(title, bitmap);
+            });
+        });
+    }
+
+    private static Bitmap downloadLogo(String address) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(address).openConnection();
+            connection.setConnectTimeout(7000);
+            connection.setReadTimeout(9000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36");
+            connection.connect();
+            if (connection.getResponseCode() < 200 || connection.getResponseCode() >= 300) return null;
+            try (InputStream input = connection.getInputStream()) {
+                return BitmapFactory.decodeStream(input);
+            }
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    /** Overlay the wordmark in the exact title slot without changing header layout. */
+    private static void renderLogo(TextView title, Bitmap bitmap) {
+        if (!(title.getParent() instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) title.getParent();
+        ImageView image = new ImageView(title.getContext());
+        image.setImageDrawable(new BitmapDrawable(title.getResources(), bitmap));
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setContentDescription(title.getText());
+        image.setFocusable(false);
+        image.setClickable(false);
+
+        Runnable place = () -> {
+            if (title.getParent() != parent || title.getWidth() <= 0 || title.getHeight() <= 0) return;
+            image.layout(title.getLeft(), title.getTop(), title.getRight(), title.getBottom());
+            parent.getOverlay().add(image);
+            title.setVisibility(View.INVISIBLE);
+            activeLogoView = new WeakReference<>(image);
+            activeLogoTitle = new WeakReference<>(title);
+        };
+        if (title.getWidth() > 0 && title.getHeight() > 0) place.run();
+        else title.post(place);
+    }
+
+    private static void removeActiveLogo() {
+        ImageView image = activeLogoView == null ? null : activeLogoView.get();
+        TextView title = activeLogoTitle == null ? null : activeLogoTitle.get();
+        activeLogoView = null;
+        activeLogoTitle = null;
+        if (image != null && image.getParent() instanceof ViewGroup) {
+            ((ViewGroup) image.getParent()).getOverlay().remove(image);
+        }
+        if (title != null) title.setVisibility(View.VISIBLE);
+    }
+
     private static final class BoundHeader {
         final String browseId;
         final long generation;
         final WeakReference<View> host;
+        final WeakReference<TextView> title;
         final String artistName;
 
-        BoundHeader(String browseId, long generation, WeakReference<View> host, String artistName) {
+        BoundHeader(String browseId, long generation, WeakReference<View> host,
+                    WeakReference<TextView> title, String artistName) {
             this.browseId = browseId;
             this.generation = generation;
             this.host = host;
+            this.title = title;
             this.artistName = artistName;
         }
     }
