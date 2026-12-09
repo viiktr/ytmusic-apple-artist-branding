@@ -63,7 +63,8 @@ jobs:
             if ./gradlew --no-daemon --max-workers=2 \
               :extensions:music:compileReleaseJavaWithJavac \
               :patches:buildAndroid \
-              :patches:generatePatchesList; then
+              :patches:generatePatchesList \
+              -PpatchesName='Apple Artist Branding'; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
@@ -87,14 +88,19 @@ jobs:
           from pathlib import Path
           data = json.loads(Path("patches-list.json").read_text(encoding="utf-8"))
           patches = data.get("patches", [])
-          names = [p.get("name") for p in patches]
+          expected = "Apple Music artist logos"
+          matches = [p for p in patches if p.get("name") == expected]
+          if len(matches) != 1:
+              raise SystemExit(f"ERROR: expected exactly one {expected!r} entry, found {len(matches)}")
+          data["patches"] = matches
+          Path("patches-list.json").write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
+          names = [p.get("name") for p in matches]
           print(f"Version: {data.get('version')}; patch count: {len(patches)}")
           for name in names:
               print(f" - {name}")
-          expected = "Apple Music artist logos"
-          if expected not in names:
-              raise SystemExit(f"ERROR: {expected!r} is missing from generated patches-list.json")
-          print(f"Verified: {expected} is present in the generated Morphe patch catalogue.")
+          if names != [expected]:
+              raise SystemExit(f"ERROR: unexpected patches remain in catalogue: {names}")
+          print(f"Verified: isolated catalogue contains only {expected!r}.")
           PY
 
       - name: Publish Morphe source release and update main manifest
