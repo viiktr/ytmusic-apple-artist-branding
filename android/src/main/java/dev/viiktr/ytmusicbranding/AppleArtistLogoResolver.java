@@ -115,7 +115,7 @@ public final class AppleArtistLogoResolver {
         return false;
     }
 
-    private Result parseArtistPage(long id, String page, String html) throws Exception {
+    Result parseArtistPage(long id, String page, String html) throws Exception {
         String marker = "id=\\"serialized-server-data\\"";
         int markerAt = html.indexOf(marker);
         if (markerAt < 0) return new Result(String.valueOf(id), page, null, 1f);
