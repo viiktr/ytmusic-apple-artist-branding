@@ -1,6 +1,6 @@
 {
-  "created_at": "2026-12-09T21:04:46Z",
+  "created_at": "2026-12-09T21:14:18Z",
   "description": "Apple Music-style artist wordmarks for YouTube Music. Compatibility and validation status are documented in the repository README.",
-  "download_url": "https://github.com/viiktr/ytmusic-apple-artist-branding/releases/download/v0.1.27/patches-0.1.27.mpp",
-  "version": "0.1.27"
+  "download_url": "https://github.com/viiktr/ytmusic-apple-artist-branding/releases/download/v0.1.28/patches-0.1.28.mpp",
+  "version": "0.1.28"
 }
