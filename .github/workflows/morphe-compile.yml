@@ -95,7 +95,8 @@ jobs:
           data["patches"] = matches
           Path("patches-list.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
           names = [p.get("name") for p in matches]
-          print(f"Version: {data.get('version')}; patch count: {len(data["patches"])}")
+          patch_count = len(data["patches"])
+          print(f"Version: {data.get('version')}; patch count: {patch_count}")
           for name in names:
               print(f" - {name}")
           if names != [expected]:
