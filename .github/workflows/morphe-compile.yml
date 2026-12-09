@@ -59,6 +59,7 @@ jobs:
           root = Path("morphe/patches/src/main/kotlin/app/morphe/patches")
           keep_files = {
               root / "music/shared/Constants.kt",
+              root / "music/shared/Fingerprints.kt",
           }
           keep_dirs = [
               root / "music/layout/appleartistlogo",
