@@ -94,9 +94,14 @@ jobs:
           test -s "$bundle"
           test -s patches-list.json
 
-          # Ensure the bundle itself points Manager to this project's filtered catalogue.
+          # Inspect the actual embedded source before publishing; do not assume manifest formatting.
           unzip -p "$bundle" META-INF/MANIFEST.MF > "$RUNNER_TEMP/patch-manifest.mf"
-          grep -Fqx 'Source: git@github.com:viiktr/ytmusic-apple-artist-branding.git' "$RUNNER_TEMP/patch-manifest.mf"
+          echo "Embedded Morphe bundle manifest:"
+          cat "$RUNNER_TEMP/patch-manifest.mf"
+          if ! grep -Fq 'viiktr/ytmusic-apple-artist-branding' "$RUNNER_TEMP/patch-manifest.mf"; then
+            echo "ERROR: bundle manifest does not reference this project's source repository."
+            exit 1
+          fi
 
           echo "Generated Morphe patch bundle:"
           ls -lh "$bundle"
