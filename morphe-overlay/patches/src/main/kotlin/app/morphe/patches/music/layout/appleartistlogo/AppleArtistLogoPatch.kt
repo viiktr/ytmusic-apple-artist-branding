@@ -30,21 +30,21 @@ val appleArtistLogoPatch = patch(
 
     execute {
         ActiveBrowseRouteFingerprint.method.apply {
-            // Clear first so a failed/partial route update cannot reuse stale state.
-            addInstruction(
-                0,
-                "invoke-static {}, $EXTENSION_CLASS->clearActiveBrowseId()V"
-            )
-
             val match = ActiveBrowseRouteFingerprint.instructionMatches.single()
             val instruction = getInstruction<TwoRegisterInstruction>(match.index)
             val browseIdRegister = instruction.registerA
 
-            // The matching IPUT_OBJECT writes the parsed route string into Lgbb.m.
+            // Insert after the IPUT_OBJECT that writes the parsed route into Lgbb.m.
             addInstruction(
                 match.index + 1,
                 "invoke-static/range { v$browseIdRegister .. v$browseIdRegister }, " +
                     "$EXTENSION_CLASS->setActiveBrowseId(Ljava/lang/String;)V"
+            )
+
+            // Clear on entry, before any early return or partial route parsing.
+            addInstruction(
+                0,
+                "invoke-static {}, $EXTENSION_CLASS->clearActiveBrowseId()V"
             )
         }
     }
