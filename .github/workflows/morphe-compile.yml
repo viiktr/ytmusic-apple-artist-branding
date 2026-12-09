@@ -1,4 +1,4 @@
-name: Morphe overlay compile
+name: Morphe overlay build
 
 on:
   push:
@@ -44,12 +44,20 @@ jobs:
           cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
              morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
 
-      - name: Compile Morphe patch and music extension
+      - name: Compile extension and build Morphe patch bundle
         working-directory: morphe
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_ACTOR: ${{ github.actor }}
         run: |
           ./gradlew --no-daemon \
-            :patches:compileKotlin \
-            :extensions:music:compileReleaseJavaWithJavac
+            :extensions:music:compileReleaseJavaWithJavac \
+            :patches:build
+
+      - name: Upload Morphe patch bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-artist-logo-morphe-patch
+          path: morphe/patches/build/libs/*.mpp
+          if-no-files-found: error
+          retention-days: 14
