@@ -123,6 +123,13 @@ jobs:
             --title "Apple Artist Branding ${tag}" \
             --notes "Morphe patch source release. Target compatibility and runtime validation are documented in the repository README."
 
+          # Publish the manifest only if GitHub stored the exact bundle built by Gradle.
+          expected_size="$(stat -c%s "$RUNNER_TEMP/$asset")"
+          uploaded_size="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq ".assets[] | select(.name == \"$asset\") | .size")"
+          echo "Local bundle size: $expected_size bytes; GitHub release asset size: $uploaded_size bytes"
+          test -n "$uploaded_size"
+          test "$uploaded_size" = "$expected_size"
+
           python3 - <<'PY'
           import datetime, json, os
           version = "0.1." + os.environ["GITHUB_RUN_NUMBER"]
@@ -139,9 +146,11 @@ jobs:
           PY
 
           encoded="$(base64 -w0 "$RUNNER_TEMP/patches-bundle.json")"
+          manifest_sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/patches-bundle.json?ref=main" --jq .sha)"
           gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-bundle.json" \
             --field message="Publish Morphe patch source manifest $version" \
             --field content="$encoded" \
+            --field sha="$manifest_sha" \
             --field branch=main
 
       - name: Upload compiled Morphe patch bundle
