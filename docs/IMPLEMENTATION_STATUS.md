@@ -51,7 +51,7 @@ Detailed findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRACE.md).
 | Add generation-scoped presenter capture | Implemented; runtime not yet device-tested |
 | Compile patch and Music extension in Morphe | Passed in GitHub Actions |
 | BitChord-style catalogue title matcher | Implemented; JVM CI passed |
-| Extract YouTube Music catalogue track titles | Not started |
+| Implement JSON browse-response track-title extractor | Implemented; JVM CI passed, not wired to YTM response yet |\n| Hook artist browse response and verify response object type | Not started |
 | Resolve and render Apple artist wordmark | Not started |
 | Build/apply patch against exact 9.47.53.4 APK | Not started |
 | On-device test | Not started |
@@ -75,7 +75,7 @@ The overlay compile workflow passed against the current Morphe main branch. This
 
 1. Confirm the Morphe overlay compiles against the current Morphe patcher/extension APIs.
 2. Run the exact fingerprints against the recovered 9.47.53.4 APK and verify each resolves exactly once.
-3. Extract reliable artist catalogue titles from `Lanxw` and its associated shelf models; do not infer identity from artist name alone.
+3. Hook the candidate `BrowseFragment` model handoff, inspect the `response` object in `Lhbp`/`Lhbr`, and verify its exact runtime representation. Then connect the tested extractor or implement a target-specific protobuf/model extractor. Do not infer identity from artist name alone.
 4. Verify the hero host is a suitable `ViewGroup` and determine a layout that does not cover controls or the original title.
 5. Connect the resolver to the route-generation and presenter binding token.
 6. Render a transparent logo with `FIT_CENTER`, original-header fallback, and bounded caching.
