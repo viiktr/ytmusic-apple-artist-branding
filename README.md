@@ -1,52 +1,65 @@
 # YouTube Music — Apple-style Artist Branding
 
-An independent Android mod research project exploring Apple Music-inspired artist branding in YouTube Music artist-page headers.
+An independent Android mod project exploring Apple Music-style transparent artist wordmarks in YouTube Music artist-page headers.
 
-**This project is separate from ReVera.**
+**This project is separate from ReVera.** The intended deliverable is a Morphe patch and its runtime extension—not a separately repackaged client APK.
 
 ## Target
 
 - App: YouTube Music for Android
 - Package: `com.google.android.apps.youtube.music`
-- Initial research target: **9.47.52 (version code 94752240), ARM64**
+- Verified target: **9.47.53.4 (version code 94753240), ARM64**
+- APK SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`
 - Baseline: clean, unmodified APK supplied by the project owner
 
 ## Intended result
 
-Explore a header treatment that can display an artist logo/wordmark in place of (or layered with) the standard artist avatar, with sensible sizing and a fallback to the original artwork when no logo is available.
+On a verified artist-channel page, resolve the artist's transparent Apple Music wordmark and display it over the existing artist hero without obscuring controls. Preserve the original YouTube Music header whenever identity matching, network access, image loading, or view lifecycle checks fail.
+
+The identity gate is a YouTube artist channel browse ID beginning with `UC`. `FEmusic_immersive` is the Samples tab and is not an artist identifier.
 
 ## Status
 
 <details>
-<summary>Current status: research / not yet a working patch</summary>
+<summary>Current status: reverse engineering and resolver groundwork; no integrated Morphe patch yet</summary>
 
 - [x] Dedicated repository created.
-- [x] Clean 9.47.52 APK inspected at the archive/resource level.
-- [x] Header resource bundle and presenter class names identified.
-- [x] Identify the shared avatar component referenced by the serialized header resource.
-- [x] Identify the immersive/visual header presenter paths in the target DEX.
-- [x] Inspect BitChord's Apple artist-logo and handwritten-signature implementation.
-- [x] Add an initial Apple artist-logo resolver with catalogue-title matching and browse-ID caching.
-- [ ] Compile and test the resolver against live Apple artist pages.
-- [ ] Disassemble the exact 9.47.52 presenter methods and verify the image-layer hook.
-- [ ] Implement the version-specific artist-header patch and signature fallback.
-- [ ] Build and test a patched APK.
+- [x] Recover and inspect the exact 9.47.53.4 ARM64 APK.
+- [x] Identify the artist immersive-header presenter and binding method.
+- [x] Verify the model-to-presenter factory mapping.
+- [x] Trace the current route from page metadata through `Lgbb.e(...)` to `Lgbb.m`.
+- [x] Add an Apple artist catalogue/page resolver with conservative same-name rejection.
+- [x] Add generation-scoped artist route state and lifecycle unit tests.
+- [ ] Verify which presenter image/container view is the safe wordmark overlay host.
+- [ ] Extract the artist's YTM catalogue titles for Apple-catalogue identity verification.
+- [ ] Implement the Morphe Kotlin patch and Java extension hook.
+- [ ] Build the Morphe patch against 9.47.53.4 and test on-device.
+
 </details>
 
-No patched APK is available yet. Do not install anything from this repository as a mod until a tested release is explicitly published.
+**No working Morphe patch or installable artifact exists yet.** The current Gradle project tests the platform-independent resolver and route-state logic only.
+
+## Morphe integration shape
+
+Morphe's current music patch architecture uses:
+- Kotlin patch definitions under `patches/src/main/kotlin/app/morphe/patches/music/`.
+- Java runtime extension code under `extensions/music/src/main/java/app/morphe/extension/music/`.
+- A patch dependency on the shared music extension so injected calls resolve to the runtime class.
+
+This repository will keep the feature source and a reproducible build workflow separate from ReVera. The workflow can overlay the feature source into a clean Morphe patches checkout for compilation; no desktop setup is required from the project owner.
 
 ## Repository layout
 
-- `docs/RESEARCH.md` — verified APK observations and investigation notes.
-- `docs/IMPLEMENTATION_STATUS.md` — what is implemented, what remains unverified, and the next engineering steps.
-- `android/src/main/java/dev/viiktr/ytmusicbranding/AppleArtistLogoResolver.java` — initial Apple logo lookup implementation (not yet integrated into YT Music).
-- `docs/BITCHORD_PORT.md` — BitChord's Apple title-logo/signature lookup and the concrete YouTube Music port plan.
-- `docs/DESIGN.md` — intended behavior and implementation constraints.
-- `patch/` — version-specific patch implementation (to be added after the hook point is verified).
-- `.github/workflows/` — reproducible CI/build workflow (to be added with the implementation).
+- `docs/RESEARCH.md` — APK and BitChord research.
+- `docs/IMPLEMENTATION_STATUS.md` — verified work and remaining integration tasks.
+- `docs/ARTIST_ROUTE_TRACE.md` — exact presenter, factory, and route trace.
+- `android/src/main/java/dev/viiktr/ytmusicbranding/AppleArtistLogoResolver.java` — Apple catalogue and logo metadata resolver.
+- `android/src/main/java/dev/viiktr/ytmusicbranding/ArtistRouteState.java` — generation-scoped `UC...` route state.
+- `android/src/test/java/` — JVM tests for resolver parsing and route invalidation.
 
 ## Important notes
 
-- The YouTube Music APK is not included or redistributed here. Supply your own legally obtained APK when a build workflow is ready.
-- This project is unofficial and is not affiliated with Google, YouTube, or Apple.
-- The initial target is version-specific. Other YouTube Music versions must not be assumed compatible.
+- The target YouTube Music APK is not included or redistributed here.
+- This project is unofficial and is not affiliated with Google, YouTube, Apple, or Morphe.
+- Do not assume compatibility with other YouTube Music versions until their fingerprints are inspected.
+- Do not install an artifact unless a tested release is explicitly published.
