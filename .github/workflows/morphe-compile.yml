@@ -72,7 +72,7 @@ jobs:
           find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -printf '%f (%s bytes)\\n' | sort
 
       - name: Publish Morphe source release and update main manifest
-        if: github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/feature/catalogue-title-matching'
         working-directory: morphe
         env:
           GH_TOKEN: ${{ github.token }}
