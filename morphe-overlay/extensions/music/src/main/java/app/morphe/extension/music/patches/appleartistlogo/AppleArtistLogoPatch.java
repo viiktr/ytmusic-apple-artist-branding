@@ -543,10 +543,12 @@ public final class AppleArtistLogoPatch {
         }
     }
 
-    /** Overlay the wordmark in the exact title slot without changing header layout. */
+    /** Overlay the wordmark in the title's position, using the verified hero host's coordinates. */
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
-        if (!(title.getParent() instanceof ViewGroup)) return;
-        ViewGroup parent = (ViewGroup) title.getParent();
+        View hostView = header.host.get();
+        if (!(hostView instanceof ViewGroup) || title.getParent() == null) return;
+        ViewGroup overlayHost = (ViewGroup) hostView;
+
         ImageView image = new ImageView(title.getContext());
         image.setImageDrawable(new BitmapDrawable(title.getResources(), bitmap));
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -558,18 +560,38 @@ public final class AppleArtistLogoPatch {
             // The title can be rebound while its first layout pass is pending.
             // Re-check the route and presenter binding on the UI thread.
             if (!isArtistLogosEnabled()
-                    || !isCurrentBinding(header.browseId, header.generation,
-                    header.host.get(), title)
-                    || title.getParent() != parent
-                    || title.getWidth() <= 0 || title.getHeight() <= 0) return;
-            image.layout(title.getLeft(), title.getTop(), title.getRight(), title.getBottom());
-            parent.getOverlay().add(image);
+                    || !isCurrentBinding(header.browseId, header.generation, hostView, title)
+                    || title.getParent() == null
+                    || title.getWidth() <= 0 || title.getHeight() <= 0
+                    || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) return;
+
+            // ViewOverlay coordinates are local to overlayHost, not title.getParent().
+            // Convert both views through window coordinates so nested header layouts
+            // cannot shift the wordmark away from the title.
+            int[] hostLocation = new int[2];
+            int[] titleLocation = new int[2];
+            overlayHost.getLocationOnScreen(hostLocation);
+            title.getLocationOnScreen(titleLocation);
+            int left = titleLocation[0] - hostLocation[0];
+            int top = titleLocation[1] - hostLocation[1];
+            int right = left + title.getWidth();
+            int bottom = top + title.getHeight();
+
+            if (right <= 0 || bottom <= 0 || left >= overlayHost.getWidth()
+                    || top >= overlayHost.getHeight()) {
+                Log.w(TAG, "logo discarded: title is outside the hero overlay host");
+                return;
+            }
+
+            image.layout(left, top, right, bottom);
+            overlayHost.getOverlay().add(image);
             title.setVisibility(View.INVISIBLE);
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
-            activeLogoParent = new WeakReference<>(parent);
+            activeLogoParent = new WeakReference<>(overlayHost);
         };
-        if (title.getWidth() > 0 && title.getHeight() > 0) place.run();
+        if (title.getWidth() > 0 && title.getHeight() > 0
+                && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) place.run();
         else title.post(place);
     }
 
