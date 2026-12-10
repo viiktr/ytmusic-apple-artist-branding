@@ -106,20 +106,26 @@ public final class AppleArtistLogoPatch {
      * its route or presenter lifecycle.
      */
     public static void safeClearActiveBrowseId() {
+        Log.w(TAG, "DIAG callback=route-clear");
         ensureSettingListenerRegistered();
         try { clearActiveBrowseId(); } catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
     }
 
     public static void safeSetActiveBrowseId(String browseId) {
+        Log.w(TAG, "DIAG callback=route-set browseId=" + browseId);
         ensureSettingListenerRegistered();
         try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
     }
 
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
+        Log.w(TAG, "DIAG callback=browse-response wrapper="
+                + (responseWrapper == null ? "null" : responseWrapper.getClass().getName()));
         try { onBrowseResponseBound(responseWrapper); } catch (Throwable error) { Log.e(TAG, "browse-response callback failed", error); }
     }
 
     public static void safeOnArtistHeaderBound(Object presenter) {
+        Log.w(TAG, "DIAG callback=artist-header presenter="
+                + (presenter == null ? "null" : presenter.getClass().getName()));
         try { onArtistHeaderBound(presenter); } catch (Throwable error) { Log.e(TAG, "artist-header callback failed", error); }
     }
 
