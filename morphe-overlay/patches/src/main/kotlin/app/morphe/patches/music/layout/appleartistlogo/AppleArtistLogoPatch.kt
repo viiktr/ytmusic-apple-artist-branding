@@ -5,7 +5,11 @@ package app.morphe.patches.music.layout.appleartistlogo
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.readXml
+import app.morphe.patcher.patch.resourceXml
+import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
@@ -70,4 +74,54 @@ val appleArtistLogoPatch = patch(
             )
         }
     }
+
+    /*
+     * The stock Morphe Settings patch finalizes the three preference XML variants.
+     * This patch name sorts before "Settings", so patch finalization runs after that
+     * stock patch. Merge our bundled declaration explicitly at that point; merely
+     * shipping morphe_addon_prefs.xml in an .mpp does not put it in the target APK.
+     */
+    finalize {
+        val declarationStream = inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")
+            ?: throw PatchException("Missing bundled Apple artist-logo preference declaration")
+
+        readXml(declarationStream).use { declaration ->
+            val screen = declaration.root.children.singleOrNull()
+                ?: throw PatchException("Invalid Apple artist-logo preference declaration: expected one screen")
+            val screenKey = screen.attribute("key")
+                ?: throw PatchException("Apple artist-logo preference declaration has no target screen key")
+            val preference = screen.children.singleOrNull()
+                ?: throw PatchException("Apple artist-logo preference declaration must contain one preference")
+            val preferenceKey = preference.attribute("android:key")
+                ?: throw PatchException("Apple artist-logo switch has no preference key")
+
+            val preferenceFiles = arrayOf(
+                "res/xml/morphe_prefs.xml",
+                "res/xml/morphe_prefs_icons.xml",
+                "res/xml/morphe_prefs_icons_bold.xml"
+            )
+
+            preferenceFiles.forEach { file ->
+                resourceXml(file).use { xml ->
+                    val root = xml.elements("PreferenceScreen").first()
+                    val target = findPreferenceByKey(root, screenKey)
+                        ?: throw PatchException("Morphe settings screen not found: $screenKey")
+                    if (findPreferenceByKey(root, preferenceKey) == null) {
+                        target.appendCopy(preference)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun findPreferenceByKey(
+    parent: app.morphe.patcher.xml.XmlElement,
+    key: String
+): app.morphe.patcher.xml.XmlElement? {
+    parent.children.forEach { child ->
+        if (child.attribute("android:key") == key) return child
+        findPreferenceByKey(child, key)?.let { return it }
+    }
+    return null
 }
