@@ -366,18 +366,41 @@ public final class AppleArtistLogoPatch {
 
     /** Start Apple lookup only when both the header and catalogue evidence exist. */
     private static void maybeResolveAndRender(long generation) {
-        if (!isArtistLogosEnabled()) return;
+        if (!isArtistLogosEnabled()) {
+            Log.i(TAG, "resolve gate: feature disabled");
+            return;
+        }
         final BoundHeader header;
         final List<String> titles;
+        final String gate;
         synchronized (LOCK) {
-            if (generation != routeGeneration || activeBrowseId == null
-                    || responseGeneration != generation || activeCatalogueTitles.isEmpty()
-                    || lastBoundHeader == null || lastBoundHeader.generation != generation
-                    || lookupGeneration == generation) return;
+            if (generation != routeGeneration) {
+                gate = "stale generation";
+            } else if (activeBrowseId == null) {
+                gate = "no active artist route";
+            } else if (responseGeneration != generation) {
+                gate = "no browse response for current route";
+            } else if (activeCatalogueTitles.isEmpty()) {
+                gate = "catalogue titles empty";
+            } else if (lastBoundHeader == null) {
+                gate = "artist header not captured";
+            } else if (lastBoundHeader.generation != generation) {
+                gate = "artist header belongs to another route";
+            } else if (lookupGeneration == generation) {
+                gate = "lookup already started for route";
+            } else {
+                gate = null;
+            }
+            if (gate != null) {
+                Log.i(TAG, "resolve gate: " + gate);
+                return;
+            }
             lookupGeneration = generation;
             header = lastBoundHeader;
             titles = new ArrayList<>(activeCatalogueTitles);
         }
+        Log.i(TAG, "resolve started; artist=" + header.artistName
+                + ", catalogueTitles=" + titles.size());
 
         LOGO_WORKER.execute(() -> runWorkerSafely(() -> {
             AppleArtistLogoResolver.Result result =
@@ -398,6 +421,7 @@ public final class AppleArtistLogoPatch {
             TextView title = header.title.get();
             if (host == null || title == null || !isCurrentBinding(header.browseId,
                     header.generation, host, title)) {
+                Log.w(TAG, "logo discarded: artist header binding became stale");
                 releaseLookup(generation);
                 return;
             }
@@ -406,6 +430,7 @@ public final class AppleArtistLogoPatch {
                 if (!isArtistLogosEnabled()
                         || !isCurrentBinding(header.browseId, header.generation, host, title)
                         || title.getParent() == null) {
+                    Log.w(TAG, "logo discarded on UI thread: setting or header binding changed");
                     releaseLookup(generation);
                     return;
                 }
