@@ -62,26 +62,6 @@ jobs:
               source = source.replace(class_marker, class_marker + setting, 1)
               settings.write_text(source, encoding="utf-8")
 
-          # Register the switch in Morphe's patch-time preference DSL. This is the
-          # same mechanism used by Morphe's built-in Appearance preferences.
-          settings_patch = Path("morphe/patches/src/main/kotlin/app/morphe/patches/music/misc/settings/SettingsPatch.kt")
-          patch_source = settings_patch.read_text(encoding="utf-8")
-          marker = "        PreferenceScreen.GENERAL.addPreferences("
-          registration = """        PreferenceScreen.APPEARANCE.addPreferences(
-                      SwitchPreference(
-                          key = "morphe_apple_artist_logos_enabled",
-                          titleKey = "morphe_apple_artist_logos_title",
-                          summaryKey = "morphe_apple_artist_logos_summary"
-                      )
-                  )
-
-          """
-          if "morphe_apple_artist_logos_enabled" not in patch_source:
-              if patch_source.count(marker) != 1:
-                  raise SystemExit("Could not locate unique Appearance registration point in Morphe Music SettingsPatch")
-              patch_source = patch_source.replace(marker, registration + marker, 1)
-              settings_patch.write_text(patch_source, encoding="utf-8")
-
           # Add English and Bulgarian labels; all other locales fall back to English.
           translations = {
               "values/music/strings.xml": (
@@ -108,6 +88,9 @@ jobs:
           print("Registered Apple Artist Logos natively in Morphe → Appearance.")
 
           PY
+          mkdir -p morphe/patches/src/main/resources
+          cp branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml \
+             morphe/patches/src/main/resources/morphe_addon_prefs.xml
           python3 - <<'PY'
           from pathlib import Path
           import shutil
