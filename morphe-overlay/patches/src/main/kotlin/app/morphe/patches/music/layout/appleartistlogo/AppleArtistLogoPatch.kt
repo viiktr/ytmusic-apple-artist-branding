@@ -8,6 +8,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import com.android.tools.smali.dexlib2.iface.instruction.ThreeRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
     "Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;"
@@ -26,7 +27,7 @@ val appleArtistLogoPatch = patch(
                 // Read the original match before inserting at index 0: that insertion shifts
                 // every original instruction index by one.
                 val index = fingerprint.instructionMatches.single().index
-                val instruction = getInstruction<ThreeRegisterInstruction>(index)
+                val instruction = getInstruction(index) as ThreeRegisterInstruction
                 val register = instruction.registerA
 
                 // Invalidate the previous artist as soon as YTM starts processing a new route.
@@ -49,7 +50,7 @@ val appleArtistLogoPatch = patch(
             fingerprint.method.apply {
                 // IPUT_OBJECT stores the response wrapper from register A; B is the BrowseModel instance.
                 val index = fingerprint.instructionMatches.single().index
-                val instruction = getInstruction<TwoRegisterInstruction>(index)
+                val instruction = getInstruction(index) as TwoRegisterInstruction
                 val register = instruction.registerA
                 addInstruction(
                     index + 1,
