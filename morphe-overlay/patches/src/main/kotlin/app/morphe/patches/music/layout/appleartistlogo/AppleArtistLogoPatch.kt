@@ -7,7 +7,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
-import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ThreeRegisterInstruction
 
 private const val EXTENSION_CLASS =
     "Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;"
@@ -29,9 +29,10 @@ val appleArtistLogoPatch = patch(
                     "invoke-static {}, $EXTENSION_CLASS->safeClearActiveBrowseId()V"
                 )
 
-                // Publish the new browse ID immediately after YTM stores it.
+                // IPUT_OBJECT is a three-register DEX instruction: A is the value being stored,
+                // B is the destination object. Publish the browse ID from register A.
                 val index = fingerprint.instructionMatches.single().index
-                val instruction = getInstruction<TwoRegisterInstruction>(index)
+                val instruction = getInstruction<ThreeRegisterInstruction>(index)
                 val register = instruction.registerA
                 addInstruction(
                     index + 1,
@@ -43,7 +44,7 @@ val appleArtistLogoPatch = patch(
 
         BrowseResponseBindFingerprint.let { fingerprint ->
             fingerprint.method.apply {
-                // Capture the parsed browse response wrapper after BrowseModel.response is assigned.
+                // IPUT_OBJECT stores the response wrapper from register A; B is the BrowseModel instance.
                 val index = fingerprint.instructionMatches.single().index
                 val instruction = getInstruction<TwoRegisterInstruction>(index)
                 val register = instruction.registerA
