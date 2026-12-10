@@ -335,11 +335,17 @@ public final class AppleArtistLogoPatch {
             View host = header.host.get();
             TextView title = header.title.get();
             if (host == null || title == null || !isCurrentBinding(header.browseId,
-                    header.generation, host, title)) return;
+                    header.generation, host, title)) {
+                releaseLookup(generation);
+                return;
+            }
 
             host.post(() -> {
                 if (!isCurrentBinding(header.browseId, header.generation, host, title)
-                        || title.getParent() == null) return;
+                        || title.getParent() == null) {
+                    releaseLookup(generation);
+                    return;
+                }
                 renderLogo(header, title, bitmap);
             });
         }));
