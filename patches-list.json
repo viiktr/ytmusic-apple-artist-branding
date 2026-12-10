@@ -21,45 +21,10 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.47.52",
+              "version": "9.47.53",
               "versionCodes": null,
               "isExperimental": true,
               "minSdk": 28,
-              "description": null
-            },
-            {
-              "version": "9.46.55",
-              "versionCodes": null,
-              "isExperimental": true,
-              "minSdk": 28,
-              "description": null
-            },
-            {
-              "version": "9.44.52",
-              "versionCodes": null,
-              "isExperimental": true,
-              "minSdk": 26,
-              "description": null
-            },
-            {
-              "version": "9.35.54",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 26,
-              "description": null
-            },
-            {
-              "version": "9.30.53",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 26,
-              "description": null
-            },
-            {
-              "version": "9.15.51",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 26,
               "description": null
             }
           ]
