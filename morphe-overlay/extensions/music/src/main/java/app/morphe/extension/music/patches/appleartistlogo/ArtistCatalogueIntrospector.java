@@ -1,5 +1,7 @@
 package app.morphe.extension.music.patches.appleartistlogo;
 
+import android.util.Log;
+
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -21,6 +23,7 @@ import java.util.regex.Pattern;
  * exact renderer path.
  */
 final class ArtistCatalogueIntrospector {
+    private static final String TAG = "AppleArtistLogo";
     private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
     private static final int MAX_NODES = 6000;
     private static final int MAX_DEPTH = 18;
@@ -32,6 +35,9 @@ final class ArtistCatalogueIntrospector {
         if (response == null) return Collections.emptyList();
         State state = new State();
         scan(response, 0, state);
+        Log.i(TAG, "protobuf scan: nodes=" + state.nodes + ", generatedMessages="
+                + state.generatedMessages + ", inaccessibleFields=" + state.inaccessibleFields
+                + ", videoIdBranches=" + state.videoIdBranches + ", titleCandidates=" + state.titles.size());
         return new ArrayList<>(state.titles);
     }
 
@@ -68,6 +74,7 @@ final class ArtistCatalogueIntrospector {
                 hasVideo |= result.hasVideo;
             }
         } else if (isGeneratedMessage(value.getClass())) {
+            state.generatedMessages++;
             for (Class<?> type = value.getClass(); type != null && isGeneratedLayer(type);
                     type = type.getSuperclass()) {
                 for (Field field : type.getDeclaredFields()) {
@@ -78,7 +85,7 @@ final class ArtistCatalogueIntrospector {
                         if (child instanceof String || child instanceof CharSequence) {
                             String text = child.toString().trim();
                             if (!text.isEmpty()) {
-                                if (VIDEO_ID.matcher(text).matches()) hasVideo = true;
+                                if (VIDEO_ID.matcher(text).matches()) { hasVideo = true; state.videoIdBranches++; }
                                 else localStrings.add(text);
                             }
                         } else if (child != null) {
@@ -87,6 +94,7 @@ final class ArtistCatalogueIntrospector {
                             hasVideo |= result.hasVideo;
                         }
                     } catch (Throwable ignored) {
+                        state.inaccessibleFields++;
                         // Hidden/inaccessible implementation fields are skipped.
                     }
                 }
@@ -145,6 +153,9 @@ final class ArtistCatalogueIntrospector {
 
     private static final class State {
         int nodes;
+        int generatedMessages;
+        int inaccessibleFields;
+        int videoIdBranches;
         final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
         final LinkedHashSet<String> titles = new LinkedHashSet<>();
     }
