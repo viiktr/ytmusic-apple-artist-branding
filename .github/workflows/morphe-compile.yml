@@ -85,8 +85,6 @@ jobs:
                   )
                   resource.write_text(resource_text, encoding="utf-8")
 
-          print("Registered Apple Artist Logos natively in Morphe → Appearance.")
-
           PY
           mkdir -p morphe/patches/src/main/resources
           cp branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml \
@@ -199,6 +197,11 @@ jobs:
           test -n "$bundle"
           test -s "$bundle"
           test -s patches-list.json
+          if ! unzip -l "$bundle" | grep -Fq "morphe_addon_prefs.xml"; then
+            echo "ERROR: artist-logo add-on preference declaration is missing from the compiled bundle."
+            exit 1
+          fi
+          echo "Verified: artist-logo switch declaration is packaged in morphe_addon_prefs.xml."
 
           # Inspect the actual embedded source before publishing; do not assume manifest formatting.
           unzip -p "$bundle" META-INF/MANIFEST.MF > "$RUNNER_TEMP/patch-manifest.mf"
