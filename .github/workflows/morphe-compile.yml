@@ -43,14 +43,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo
-          # This diagnostic intentionally excludes the custom Java extension.
-          # Remove any stale copy before compiling so it cannot enter the bundle.
-          rm -rf morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo
+          mkdir -p morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo
           cp branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/*.kt \
              morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/
-          # Build a genuinely isolated no-injection bundle. The upstream shared
-          # extension patch installs Application startup hooks, so exclude it too.
-          # Filtering patches-list.json alone does not remove compiled patch definitions.
+          cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
+             morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
           python3 - <<'PY'
           from pathlib import Path
           import shutil
@@ -91,6 +88,7 @@ jobs:
           }
           keep_dirs = [
               root / "music/layout/appleartistlogo",
+              root / "music/misc/extension",
           ]
           removed = 0
           for path in root.rglob("*.kt"):
@@ -128,7 +126,7 @@ jobs:
           print("Configured bundle source: git@github.com:viiktr/ytmusic-apple-artist-branding.git")
           PY
 
-      - name: Build no-extension diagnostic bundle and generate patch catalogue
+      - name: Compile extension, build artist-logo patch bundle, and generate patch catalogue
         working-directory: morphe
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -140,13 +138,14 @@ jobs:
           rm -f patches/build/libs/*.mpp
           for attempt in 1 2 3; do
             if ./gradlew --no-daemon --max-workers=2 \
+              :extensions:music:compileReleaseJavaWithJavac \
               :patches:buildAndroid \
               :patches:generatePatchesList \
               -PpatchesName='Apple Artist Branding'; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
-              echo "Morphe Android patch build or patch catalogue generation failed after three attempts."
+              echo "Morphe extension compilation, Android patch build, or patch catalogue generation failed after three attempts."
               exit 1
             fi
             echo "Transient dependency/build failure; retrying in 25 seconds (attempt $((attempt + 1))/3)."
