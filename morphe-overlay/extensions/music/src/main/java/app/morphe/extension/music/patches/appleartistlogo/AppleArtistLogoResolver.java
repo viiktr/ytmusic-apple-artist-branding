@@ -1,5 +1,7 @@
 package app.morphe.extension.music.patches.appleartistlogo;
 
+import android.util.Log;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -23,6 +25,7 @@ import java.util.Map;
  * identity/catalogue and renders the returned URL over the existing hero.
  */
 public final class AppleArtistLogoResolver {
+    private static final String TAG = "AppleArtistLogo";
     private static final String ITUNES_SEARCH =
             "https://itunes.apple.com/search?entity=musicArtist&limit=8&term=";
     private static final int CONNECT_TIMEOUT_MS = 7000;
@@ -56,13 +59,21 @@ public final class AppleArtistLogoResolver {
         synchronized (cache) {
             if (cache.containsKey(browseId)) return cache.get(browseId);
         }
-        if (youtubeCatalogueTitles == null || youtubeCatalogueTitles.isEmpty()) return null;
+        if (youtubeCatalogueTitles == null || youtubeCatalogueTitles.isEmpty()) {
+            Log.w(TAG, "Apple lookup skipped: YouTube catalogue is empty");
+            return null;
+        }
+        Log.i(TAG, "Apple lookup started; catalogueTitles=" + youtubeCatalogueTitles.size());
 
         try {
             JSONObject search = new JSONObject(get(ITUNES_SEARCH +
                     URLEncoder.encode(artistName, "UTF-8")));
             JSONArray candidates = search.optJSONArray("results");
-            if (candidates == null) return null;
+            if (candidates == null) {
+                Log.w(TAG, "Apple search returned no results array");
+                return null;
+            }
+            Log.i(TAG, "Apple search candidates=" + candidates.length());
 
             long matchedArtistId = -1;
             String matchedArtistPage = null;
@@ -76,12 +87,16 @@ public final class AppleArtistLogoResolver {
 
                 // Never choose the first result when multiple same-name Apple
                 // artists independently match the supplied YouTube catalogue.
-                if (matchedArtistId != -1 && matchedArtistId != id) return null;
+                if (matchedArtistId != -1 && matchedArtistId != id) {
+                    Log.w(TAG, "Apple lookup rejected ambiguous same-name artist matches");
+                    return null;
+                }
                 matchedArtistId = id;
                 matchedArtistPage = candidate.optString("artistLinkUrl");
             }
 
             if (matchedArtistId == -1) {
+                Log.w(TAG, "Apple lookup found no exact artist with overlapping catalogue titles");
                 // Do not cache a negative result: the YTM catalogue may still be
                 // loading, or Apple's search index may be temporarily incomplete.
                 return null;
@@ -96,11 +111,16 @@ public final class AppleArtistLogoResolver {
             String html = get(page);
             Result result = parseArtistPage(matchedArtistId, page, html);
             // A malformed/unexpected page is not a stable negative; retry later.
-            if (result == null) return null;
+            if (result == null) {
+                Log.w(TAG, "Apple artist page did not expose a usable artistLogo payload");
+                return null;
+            }
+            Log.i(TAG, "Apple artist wordmark URL resolved");
             synchronized (cache) { cache.put(browseId, result); }
             return result;
-        } catch (Exception ignored) {
+        } catch (Exception error) {
             // Do not cache failures: retry on a later visit.
+            Log.e(TAG, "Apple artist lookup failed", error);
             return null;
         }
     }
@@ -109,7 +129,10 @@ public final class AppleArtistLogoResolver {
         String url = "https://itunes.apple.com/lookup?id=" + artistId + "&entity=song&limit=200";
         JSONObject response = new JSONObject(get(url));
         JSONArray results = response.optJSONArray("results");
-        if (results == null) return false;
+        if (results == null) {
+            Log.w(TAG, "Apple catalogue lookup returned no results array");
+            return false;
+        }
 
         java.util.Set<String> known = AppleCatalogueMatcher.keys(youtubeTitles);
         if (known.isEmpty()) return false;
@@ -119,8 +142,13 @@ public final class AppleArtistLogoResolver {
             String track = AppleCatalogueMatcher.titleKey(item.optString("trackName"));
             String collection = AppleCatalogueMatcher.titleKey(item.optString("collectionName"));
             if ((track != null && known.contains(track))
-                    || (collection != null && known.contains(collection))) return true;
+                    || (collection != null && known.contains(collection))) {
+                Log.i(TAG, "Apple catalogue overlap confirmed");
+                return true;
+            }
         }
+        Log.i(TAG, "Apple catalogue overlap not found; appleItems=" + results.length()
+                + ", youtubeTitles=" + known.size());
         return false;
     }
 
