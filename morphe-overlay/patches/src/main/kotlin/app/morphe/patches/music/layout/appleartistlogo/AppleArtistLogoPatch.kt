@@ -1,20 +1,70 @@
 /*
- * Diagnostic build for isolating the YouTube Music force-close.
- * Target baseline: YouTube Music 9.47.53.4 (94753240).
+ * Apple Music artist wordmarks for YouTube Music 9.47.53.4.
  */
 package app.morphe.patches.music.layout.appleartistlogo
 
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
+import app.morphe.patches.music.misc.extension.sharedExtensionPatch
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+
+private const val EXTENSION_CLASS =
+    "Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;"
 
 @Suppress("unused")
 val appleArtistLogoPatch = patch(
     name = "Apple Music artist logos",
-    description = "Diagnostic no-injection build to verify patch application without runtime hooks."
+    description = "Shows verified transparent Apple Music artist wordmarks on YouTube Music artist pages."
 ) {
+    dependsOn(sharedExtensionPatch)
     compatibleWith(APPLE_ARTIST_LOGO_COMPATIBILITY)
 
-    // Intentionally do not inject methods or load the extension.
-    // If this build launches, the crash is isolated to the previous runtime
-    // hooks/extension path rather than the package/catalogue compatibility.
-    execute { }
+    execute {
+        ActiveBrowseRouteFingerprint.let { fingerprint ->
+            fingerprint.method.apply {
+                // Invalidate the previous artist as soon as YTM starts processing a new route.
+                addInstruction(
+                    0,
+                    "invoke-static {}, $EXTENSION_CLASS->safeClearActiveBrowseId()V"
+                )
+
+                // Publish the new browse ID immediately after YTM stores it.
+                val index = fingerprint.instructionMatches.single().index
+                val instruction = getInstruction<TwoRegisterInstruction>(index)
+                val register = instruction.registerB
+                addInstruction(
+                    index + 1,
+                    "invoke-static/range { v$register .. v$register }, " +
+                        "$EXTENSION_CLASS->safeSetActiveBrowseId(Ljava/lang/String;)V"
+                )
+            }
+        }
+
+        BrowseResponseBindFingerprint.let { fingerprint ->
+            fingerprint.method.apply {
+                // Capture the parsed browse response wrapper after BrowseModel.response is assigned.
+                val index = fingerprint.instructionMatches.single().index
+                val instruction = getInstruction<TwoRegisterInstruction>(index)
+                val register = instruction.registerB
+                addInstruction(
+                    index + 1,
+                    "invoke-static/range { v$register .. v$register }, " +
+                        "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
+                )
+            }
+        }
+
+        ArtistHeaderBindFingerprint.method.apply {
+            // The presenter is p0. Run after the model has been bound so its title and host views exist.
+            val returnIndex = implementation!!.instructions.indexOfLast {
+                it.opcode.name.startsWith("RETURN")
+            }
+            addInstruction(
+                returnIndex,
+                "invoke-static/range { p0 .. p0 }, " +
+                    "$EXTENSION_CLASS->safeOnArtistHeaderBound(Ljava/lang/Object;)V"
+            )
+        }
+    }
 }
