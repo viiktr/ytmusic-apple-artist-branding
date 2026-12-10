@@ -57,23 +57,25 @@ val appleArtistLogoPatch = patch(
             }
         }
 
-        BrowseResponseBindFingerprint.method.apply {
-            // Trace every invocation first: this is a multi-purpose synthetic lambda dispatcher.
-            addInstruction(
-                0,
-                "invoke-static/range { p0 .. p0 }, " +
-                    "$EXTENSION_CLASS->safeTraceBrowseCallbackEntered(Ljava/lang/Object;)V"
-            )
+        BrowseResponseBindFingerprint.let { fingerprint ->
+            fingerprint.method.apply {
+                // Trace every invocation first: this is a multi-purpose synthetic lambda dispatcher.
+                addInstruction(
+                    0,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeTraceBrowseCallbackEntered(Ljava/lang/Object;)V"
+                )
 
-            // The entry insertion shifts the matched response assignment by one instruction.
-            val index = fingerprint.instructionMatches.single().index + 1
-            val instruction = getInstruction(index) as TwoRegisterInstruction
-            val register = instruction.registerA
-            addInstruction(
-                index + 1,
-                "invoke-static/range { v$register .. v$register }, " +
-                    "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
-            )
+                // The entry insertion shifts the matched response assignment by one instruction.
+                val index = fingerprint.instructionMatches.single().index + 1
+                val instruction = getInstruction(index) as TwoRegisterInstruction
+                val register = instruction.registerA
+                addInstruction(
+                    index + 1,
+                    "invoke-static/range { v$register .. v$register }, " +
+                        "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
+                )
+            }
         }
 
         ArtistHeaderBindFingerprint.method.apply {
