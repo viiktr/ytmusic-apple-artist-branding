@@ -86,9 +86,9 @@ jobs:
                   resource.write_text(resource_text, encoding="utf-8")
 
           PY
-          mkdir -p morphe/patches/src/main/resources
+          mkdir -p morphe/patches/src/main/resources/addon
           cp branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml \
-             morphe/patches/src/main/resources/morphe_addon_prefs.xml
+             morphe/patches/src/main/resources/addon/morphe_addon_prefs.xml
           python3 - <<'PY'
           from pathlib import Path
           import shutil
@@ -197,11 +197,39 @@ jobs:
           test -n "$bundle"
           test -s "$bundle"
           test -s patches-list.json
-          if ! unzip -l "$bundle" | grep -Fq "morphe_addon_prefs.xml"; then
-            echo "ERROR: artist-logo add-on preference declaration is missing from the compiled bundle."
+          if ! unzip -l "$bundle" | grep -Fq "addon/morphe_addon_prefs.xml"; then
+            echo "ERROR: bundled artist-logo preference declaration is missing from the compiled bundle."
             exit 1
           fi
-          echo "Verified: artist-logo switch declaration is packaged in morphe_addon_prefs.xml."
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          declaration = Path("branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml")
+          root = ET.parse(declaration).getroot()
+          screens = list(root)
+          if root.tag != "morphe-add-on-preferences" or len(screens) != 1:
+              raise SystemExit("ERROR: invalid artist-logo add-on preference declaration")
+          screen = screens[0]
+          if screen.attrib.get("key") != "morphe_appearance_screen":
+              raise SystemExit("ERROR: artist-logo switch is not targeted at Morphe Appearance")
+          preferences = list(screen)
+          if len(preferences) != 1 or preferences[0].attrib.get("{http://schemas.android.com/apk/res/android}key") != "morphe_apple_artist_logos_enabled":
+              raise SystemExit("ERROR: expected exactly one Apple artist-logo switch")
+          source = Path("branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/AppleArtistLogoPatch.kt").read_text()
+          required = [
+              'inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")',
+              'readXml(declarationStream)',
+              '"res/xml/morphe_prefs.xml"',
+              '"res/xml/morphe_prefs_icons.xml"',
+              '"res/xml/morphe_prefs_icons_bold.xml"',
+              'target.appendCopy(preference)',
+          ]
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit("ERROR: explicit Appearance preference merge is incomplete: " + ", ".join(missing))
+          print("Verified: bundled switch targets Morphe Appearance and patch source explicitly merges it into all three settings XML variants.")
+          PY
 
           # Inspect the actual embedded source before publishing; do not assume manifest formatting.
           unzip -p "$bundle" META-INF/MANIFEST.MF > "$RUNNER_TEMP/patch-manifest.mf"
@@ -250,7 +278,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          echo "The .mpp bundle, patch catalogue, app compatibility, and packaged Appearance switch passed build-time checks. The original YouTube Music APK is intentionally not downloaded or patched in CI; the project owner applies the .mpp to their saved APK locally in Morphe Manager. Runtime rendering is not yet device-verified." >> "$GITHUB_STEP_SUMMARY"
+          echo "The .mpp bundle, patch catalogue, app compatibility, bundled switch declaration, and explicit Appearance merge logic passed source/build checks. The original YouTube Music APK is intentionally not downloaded or patched in CI; runtime settings visibility and artist-logo rendering still require device verification." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish Morphe source release and update main manifest
         # Publish the build-validated .mpp for local application in Morphe Manager.
