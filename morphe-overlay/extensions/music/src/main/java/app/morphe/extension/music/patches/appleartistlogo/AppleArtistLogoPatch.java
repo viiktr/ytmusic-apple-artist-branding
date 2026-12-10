@@ -4,6 +4,7 @@
  */
 package app.morphe.extension.music.patches.appleartistlogo;
 
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
@@ -14,6 +15,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import app.morphe.extension.music.settings.Settings;
+import app.morphe.extension.shared.settings.Setting;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -37,6 +39,30 @@ import java.util.concurrent.Executors;
 public final class AppleArtistLogoPatch {
     private static final String TAG = "AppleArtistLogo";
     private static final Object LOCK = new Object();
+
+    /*
+     * SharedPreferences keeps listeners weakly, so retain this listener in a
+     * static field. Register lazily from the first route callback, after the
+     * extension has been loaded by Morphe.
+     */
+    private static boolean settingListenerRegistered;
+    private static final SharedPreferences.OnSharedPreferenceChangeListener SETTING_LISTENER =
+            (preferences, key) -> {
+                if (key == null || Settings.APPLE_ARTIST_LOGOS_ENABLED.key.equals(key)) {
+                    onSettingChanged(Settings.APPLE_ARTIST_LOGOS_ENABLED.get());
+                }
+            };
+
+    private static synchronized void ensureSettingListenerRegistered() {
+        if (settingListenerRegistered) return;
+        try {
+            Setting.preferences.preferences.registerOnSharedPreferenceChangeListener(SETTING_LISTENER);
+            settingListenerRegistered = true;
+            Log.i(TAG, "artist-logo setting listener registered");
+        } catch (Throwable error) {
+            Log.e(TAG, "could not register artist-logo setting listener", error);
+        }
+    }
 
     private static String activeBrowseId;
     private static long routeGeneration;
@@ -71,11 +97,13 @@ public final class AppleArtistLogoPatch {
      * its route or presenter lifecycle.
      */
     public static void safeClearActiveBrowseId() {
-        try { clearActiveBrowseId(); } catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
+        ensureSettingListenerRegistered();
+        try { clearActiveBrowseId(); catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
     }
 
     public static void safeSetActiveBrowseId(String browseId) {
-        try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
+        ensureSettingListenerRegistered();
+        try { setActiveBrowseId(browseId); catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
     }
 
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
