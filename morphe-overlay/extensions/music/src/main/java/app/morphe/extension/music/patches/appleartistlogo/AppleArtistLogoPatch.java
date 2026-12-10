@@ -121,6 +121,24 @@ public final class AppleArtistLogoPatch {
         try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
     }
 
+    /** Diagnostic entry hook: identifies which synthetic apply() branch YTM executes. */
+    public static void safeTraceBrowseCallbackEntered(Object callback) {
+        try {
+            Object dispatchId = callback == null ? null : readObjectField(callback, "$cid");
+            Log.w(TAG, "DIAG callback=browse-dispatch-enter class="
+                    + (callback == null ? "null" : callback.getClass().getName())
+                    + " cid=" + dispatchId);
+        } catch (Throwable error) {
+            Log.e(TAG, "browse-dispatch entry trace failed", error);
+        }
+    }
+
+    /** Diagnostic entry hook: distinguishes a dead fingerprint from a callback-order issue. */
+    public static void safeTraceArtistHeaderEntered(Object presenter) {
+        Log.w(TAG, "DIAG callback=artist-header-enter class="
+                + (presenter == null ? "null" : presenter.getClass().getName()));
+    }
+
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
         Log.w(TAG, "DIAG callback=browse-response wrapper="
                 + (responseWrapper == null ? "null" : responseWrapper.getClass().getName()));
