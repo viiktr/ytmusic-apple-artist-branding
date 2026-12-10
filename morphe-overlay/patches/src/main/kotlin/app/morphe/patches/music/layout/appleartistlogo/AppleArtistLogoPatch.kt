@@ -32,7 +32,7 @@ val appleArtistLogoPatch = patch(
                 // Publish the new browse ID immediately after YTM stores it.
                 val index = fingerprint.instructionMatches.single().index
                 val instruction = getInstruction<TwoRegisterInstruction>(index)
-                val register = instruction.registerB
+                val register = instruction.registerA
                 addInstruction(
                     index + 1,
                     "invoke-static/range { v$register .. v$register }, " +
@@ -46,7 +46,7 @@ val appleArtistLogoPatch = patch(
                 // Capture the parsed browse response wrapper after BrowseModel.response is assigned.
                 val index = fingerprint.instructionMatches.single().index
                 val instruction = getInstruction<TwoRegisterInstruction>(index)
-                val register = instruction.registerB
+                val register = instruction.registerA
                 addInstruction(
                     index + 1,
                     "invoke-static/range { v$register .. v$register }, " +
@@ -57,9 +57,7 @@ val appleArtistLogoPatch = patch(
 
         ArtistHeaderBindFingerprint.method.apply {
             // The presenter is p0. Run after the model has been bound so its title and host views exist.
-            val returnIndex = implementation!!.instructions.indexOfLast {
-                it.opcode.name.startsWith("RETURN")
-            }
+            val returnIndex = implementation!!.instructions.count() - 1
             addInstruction(
                 returnIndex,
                 "invoke-static/range { p0 .. p0 }, " +
