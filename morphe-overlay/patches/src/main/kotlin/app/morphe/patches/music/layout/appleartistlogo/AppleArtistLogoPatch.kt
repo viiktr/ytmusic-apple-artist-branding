@@ -9,7 +9,6 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
-import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
     "Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;"
@@ -26,8 +25,10 @@ val appleArtistLogoPatch = patch(
         // Publish the current page ID only after YTM has stored it on Lgbb.m.
         ActiveBrowseRouteFingerprint.method.apply {
             val match = ActiveBrowseRouteFingerprint.instructionMatches.single()
-            val instruction = getInstruction<TwoRegisterInstruction>(match.index)
-            val browseIdRegister = instruction.registerA
+            // IPUT_OBJECT stores the value register first, followed by the receiver.
+            // Read registersUsed rather than relying on a typed instruction extension;
+            // MutableMethod.getInstruction is a non-generic member in current Morphe.
+            val browseIdRegister = getInstruction(match.index).registersUsed.first()
 
             addInstruction(
                 match.index + 1,
