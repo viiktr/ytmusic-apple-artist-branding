@@ -3,6 +3,7 @@
     <screen key="morphe_appearance_screen">
         <SwitchPreference
             android:key="morphe_apple_artist_logos_enabled"
+            android:defaultValue="true"
             android:title="@string/morphe_apple_artist_logos_title"
             android:summary="@string/morphe_apple_artist_logos_summary" />
     </screen>
