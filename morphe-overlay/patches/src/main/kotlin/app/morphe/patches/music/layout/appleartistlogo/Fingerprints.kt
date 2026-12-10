@@ -1,5 +1,5 @@
 /*
- * Target fingerprints verified against YouTube Music 9.47.53.4 (94753240).
+ * Target app version: YouTube Music 9.47.53 (version code 94753240).
  */
 package app.morphe.patches.music.layout.appleartistlogo
 
