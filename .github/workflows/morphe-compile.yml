@@ -183,6 +183,7 @@ jobs:
           package_names = [item.get("packageName") for item in compatible]
           if package_names != ["com.google.android.apps.youtube.music"]:
               raise SystemExit(f"ERROR: expected compatibility only with YouTube Music, got {package_names}")
+          data["version"] = "2.5.1"
           data["patches"] = [patch]
           Path("patches-list.json").write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
           print(f"Version: {data.get('version')}; patch count: 1")
