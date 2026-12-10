@@ -57,9 +57,34 @@ jobs:
           import shutil
 
           root = Path("morphe/patches/src/main/kotlin/app/morphe/patches")
+
+          # TranslationsJson is a build-time utility declared in AddResourcesPatch.kt.
+          # Keep only that utility, not the unrelated Add Resources patch definition.
+          resource_source = root / "all/misc/resources/AddResourcesPatch.kt"
+          resource_text = resource_source.read_text(encoding="utf-8")
+          marker = "internal object TranslationsJson {"
+          start = resource_text.find(marker)
+          if start < 0:
+              raise SystemExit("Could not locate TranslationsJson in upstream AddResourcesPatch.kt")
+          utility = resource_text[start:]
+          utility_dir = root / "music/misc/resources"
+          utility_dir.mkdir(parents=True, exist_ok=True)
+          utility_file = utility_dir / "TranslationsJson.kt"
+          utility_file.write_text(
+              "package app.morphe.patches.all.misc.resources\\n\\n"
+              "import org.xml.sax.Attributes\\n"
+              "import org.xml.sax.helpers.DefaultHandler\\n"
+              "import java.io.File\\n"
+              "import java.io.InputStream\\n"
+              "import javax.xml.parsers.SAXParserFactory\\n\\n"
+              + utility,
+              encoding="utf-8",
+          )
+
           keep_files = {
               root / "music/shared/Constants.kt",
               root / "music/shared/Fingerprints.kt",
+              utility_file,
           }
           keep_dirs = [
               root / "music/layout/appleartistlogo",
