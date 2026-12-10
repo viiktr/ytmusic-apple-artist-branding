@@ -82,8 +82,8 @@ public final class AppleArtistLogoResolver {
             }
 
             if (matchedArtistId == -1) {
-                // Search completed and no candidate was proven to be the same artist.
-                synchronized (cache) { cache.put(browseId, null); }
+                // Do not cache a negative result: the YTM catalogue may still be
+                // loading, or Apple's search index may be temporarily incomplete.
                 return null;
             }
 
@@ -127,7 +127,7 @@ public final class AppleArtistLogoResolver {
     Result parseArtistPage(long id, String page, String html) throws Exception {
         String marker = "id=\"serialized-server-data\"";
         int markerAt = html.indexOf(marker);
-        if (markerAt < 0) return new Result(String.valueOf(id), page, null, 1f);
+        if (markerAt < 0) return null;
         int start = html.indexOf('>', markerAt) + 1;
         int end = html.indexOf("</script>", start);
         if (start <= 0 || end < 0) return null;
@@ -143,15 +143,15 @@ public final class AppleArtistLogoResolver {
             return null;
         }
         JSONObject header = findArtistHeader(root);
-        if (header == null) return new Result(String.valueOf(id), page, null, 1f);
+        if (header == null) return null;
 
         JSONObject logo = nestedDictionary(header.optJSONObject("artistLogo"));
-        if (logo == null) return new Result(String.valueOf(id), page, null, 1f);
+        if (logo == null) return null;
         String template = logo.optString("url");
         int width = logo.optInt("width");
         int height = logo.optInt("height");
         if (template.isEmpty() || width <= 0 || height <= 0) {
-            return new Result(String.valueOf(id), page, null, 1f);
+            return null;
         }
         String image = template.replace("{w}", "1200")
                 .replace("{h}", String.valueOf(Math.max(1, (int) (1200f * height / width))))
