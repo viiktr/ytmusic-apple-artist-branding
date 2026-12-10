@@ -8,7 +8,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
-import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
+import app.morphe.patches.music.layout.appleartistlogo.APPLE_ARTIST_LOGO_COMPATIBILITY
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
@@ -20,7 +20,7 @@ val appleArtistLogoPatch = patch(
     description = "Shows verified Apple Music artist wordmarks on YouTube Music artist pages."
 ) {
     dependsOn(sharedExtensionPatch)
-    compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
+    compatibleWith(APPLE_ARTIST_LOGO_COMPATIBILITY)
 
     execute {
         // Publish the current page ID only after YTM has stored it on Lgbb.m.
