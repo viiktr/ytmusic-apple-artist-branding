@@ -99,8 +99,8 @@ jobs:
               if 'name="morphe_apple_artist_logos_title"' not in resource_text:
                   resource_text = resource_text.replace(
                       "</resources>",
-                      f'    <string name="morphe_apple_artist_logos_title">{title}</string>\\n'
-                      f'    <string name="morphe_apple_artist_logos_summary">{summary}</string>\\n'
+                      f'    <string name="morphe_apple_artist_logos_title">{title}</string>\n'
+                      f'    <string name="morphe_apple_artist_logos_summary">{summary}</string>\n'
                       "</resources>"
                   )
                   resource.write_text(resource_text, encoding="utf-8")
