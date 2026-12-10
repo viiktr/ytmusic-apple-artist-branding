@@ -23,19 +23,22 @@ val appleArtistLogoPatch = patch(
     execute {
         ActiveBrowseRouteFingerprint.let { fingerprint ->
             fingerprint.method.apply {
+                // Read the original match before inserting at index 0: that insertion shifts
+                // every original instruction index by one.
+                val index = fingerprint.instructionMatches.single().index
+                val instruction = getInstruction<ThreeRegisterInstruction>(index)
+                val register = instruction.registerA
+
                 // Invalidate the previous artist as soon as YTM starts processing a new route.
                 addInstruction(
                     0,
                     "invoke-static {}, $EXTENSION_CLASS->safeClearActiveBrowseId()V"
                 )
 
-                // IPUT_OBJECT is a three-register DEX instruction: A is the value being stored,
-                // B is the destination object. Publish the browse ID from register A.
-                val index = fingerprint.instructionMatches.single().index
-                val instruction = getInstruction<ThreeRegisterInstruction>(index)
-                val register = instruction.registerA
+                // IPUT_OBJECT is a three-register DEX instruction. After the entry insertion,
+                // the callback belongs at original index + 2 (after the field write).
                 addInstruction(
-                    index + 1,
+                    index + 2,
                     "invoke-static/range { v$register .. v$register }, " +
                         "$EXTENSION_CLASS->safeSetActiveBrowseId(Ljava/lang/String;)V"
                 )
