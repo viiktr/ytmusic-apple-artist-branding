@@ -1,7 +1,8 @@
-# Target APK inspection notes — 9.47.53.4
+# Target APK inspection notes — YouTube Music 9.47.53
 
 Inspection date: 2026-12-09  
-Target: YouTube Music 9.47.53.4 ARM64, version code 94753240  
+Target app version: YouTube Music 9.47.53, version code 94753240 (ARM64).  
+Inspection artifact: an APK distribution variant previously labeled 9.47.53.4; that suffix is not the app version displayed by YouTube Music.  
 SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`
 
 ## Verified archive facts
