@@ -80,6 +80,10 @@ public final class AppleArtistLogoPatch {
     private static String responseBrowseId;
     private static long responseGeneration;
     private static long responseSequence;
+    // YTM can bind browse data/header before the route ID is published.
+    // Keep only callbacks observed after route-clear and replay them at route-set.
+    private static WeakReference<Object> pendingBrowseResponse;
+    private static WeakReference<Object> pendingArtistPresenter;
     private static List<String> activeCatalogueTitles = Collections.emptyList();
     private static long lookupGeneration = -1L;
     private static WeakReference<ImageView> activeLogoView;
@@ -141,6 +145,8 @@ public final class AppleArtistLogoPatch {
             responseBrowseId = null;
             responseGeneration = 0L;
             responseSequence++;
+            pendingBrowseResponse = null;
+            pendingArtistPresenter = null;
             activeCatalogueTitles = Collections.emptyList();
             lookupGeneration = -1L;
         }
@@ -149,6 +155,8 @@ public final class AppleArtistLogoPatch {
     /** Called immediately after YTM stores the newly parsed route ID. */
     public static void setActiveBrowseId(String browseId) {
         removeActiveLogo();
+        Object pendingResponse = null;
+        Object pendingPresenter = null;
         synchronized (LOCK) {
             activeBrowseId = isArtistBrowseId(browseId) ? browseId.trim() : null;
             activeBrowseResponse = null;
@@ -157,9 +165,20 @@ public final class AppleArtistLogoPatch {
             responseSequence++;
             activeCatalogueTitles = Collections.emptyList();
             lookupGeneration = -1L;
+            if (activeBrowseId != null) {
+                pendingResponse = pendingBrowseResponse == null ? null : pendingBrowseResponse.get();
+                pendingPresenter = pendingArtistPresenter == null ? null : pendingArtistPresenter.get();
+            }
+            pendingBrowseResponse = null;
+            pendingArtistPresenter = null;
             // clear+publish are one route event; do not advance generation twice.
-            Log.i(TAG, "route captured: artist=" + (activeBrowseId != null));
+            Log.i(TAG, "route captured: artist=" + (activeBrowseId != null)
+                    + ", replayBrowse=" + (pendingResponse != null)
+                    + ", replayHeader=" + (pendingPresenter != null));
         }
+        // Re-run callbacks outside LOCK now that the route identity is available.
+        if (pendingResponse != null) onBrowseResponseBound(pendingResponse);
+        if (pendingPresenter != null) onArtistHeaderBound(pendingPresenter);
     }
 
     /**
@@ -176,7 +195,8 @@ public final class AppleArtistLogoPatch {
         final long sequence;
         synchronized (LOCK) {
             if (activeBrowseId == null) {
-                Log.w(TAG, "browse response ignored: no active artist route");
+                pendingBrowseResponse = new WeakReference<>(responseWrapper);
+                Log.w(TAG, "browse response queued: route ID not published yet");
                 return;
             }
             browseId = activeBrowseId;
@@ -242,8 +262,8 @@ public final class AppleArtistLogoPatch {
             browseId = activeBrowseId;
             generation = routeGeneration;
             if (browseId == null) {
-                lastBoundHeader = null;
-                Log.w(TAG, "artist header ignored: no active artist route");
+                pendingArtistPresenter = new WeakReference<>(presenter);
+                Log.w(TAG, "artist header queued: route ID not published yet");
                 return;
             }
         }
