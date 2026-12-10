@@ -48,7 +48,60 @@ jobs:
              morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/
           cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
              morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
-          # Register a persistent Morphe setting and expose it in the Music settings UI.
+          # Register a persistent setting and add its switch to Morphe's actual Appearance screen.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("morphe/extensions/music/src/main/java/app/morphe/extension/music/settings/Settings.java")
+          source = settings.read_text(encoding="utf-8")
+          class_marker = "public class Settings extends SharedYouTubeSettings {"
+          setting = "\\n    // Apple artist wordmarks.\\n    public static final BooleanSetting APPLE_ARTIST_LOGOS_ENABLED = new BooleanSetting(\\\"morphe_apple_artist_logos_enabled\\\", TRUE, true);\\n"
+          if "APPLE_ARTIST_LOGOS_ENABLED" not in source:
+              if source.count(class_marker) != 1:
+                  raise SystemExit("Could not locate unique Morphe Music Settings class declaration")
+              source = source.replace(class_marker, class_marker + setting, 1)
+              settings.write_text(source, encoding="utf-8")
+
+          patch = Path("morphe/patches/src/main/kotlin/app/morphe/patches/music/misc/settings/SettingsPatch.kt")
+          source = patch.read_text(encoding="utf-8")
+          marker = """        PreferenceScreen.GENERAL.addPreferences(
+            NonInteractivePreference(
+                key = "morphe_music_app_language",
+                summaryKey = null,
+                tag = "app.morphe.extension.music.settings.preference.AppLanguagePreference",
+                selectable = true
+            )
+        )
+          """
+          insertion = marker + """
+                  PreferenceScreen.APPEARANCE.addPreferences(
+                      SwitchPreference(
+                          "morphe_apple_artist_logos_enabled",
+                          titleKey = "morphe_apple_artist_logos_enabled_title",
+                          summary = true,
+                          tag = "app.morphe.extension.music.settings.preference.AppleArtistLogoSettingPreference"
+                      )
+                  )
+          """
+          if "morphe_apple_artist_logos_enabled" not in source:
+              if source.count(marker) != 1:
+                  raise SystemExit("Could not locate unique General settings block in Morphe SettingsPatch.kt")
+              source = source.replace(marker, insertion, 1)
+              patch.write_text(source, encoding="utf-8")
+
+          strings = Path("morphe/patches/src/main/resources/addresources/values/music/strings.xml")
+          xml = strings.read_text(encoding="utf-8")
+          key = 'name="morphe_apple_artist_logos_enabled_title"'
+          if key not in xml:
+              additions = """    <string name="morphe_apple_artist_logos_enabled_title">Apple Artist Logos</string>
+              <string name="morphe_apple_artist_logos_enabled_summary">Show Apple Music artist wordmarks on artist pages</string>
+          """
+              xml = xml.replace("</resources>", additions + "</resources>")
+              strings.write_text(xml, encoding="utf-8")
+
+          print("Registered Apple Artist Logos under Morphe → Appearance.")
+          PY
           python3 - <<'PY'
           from pathlib import Path
 
