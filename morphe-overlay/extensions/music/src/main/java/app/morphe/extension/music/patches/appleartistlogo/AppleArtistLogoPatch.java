@@ -61,6 +61,28 @@ public final class AppleArtistLogoPatch {
     private AppleArtistLogoPatch() {
     }
 
+    /*
+     * Injected callbacks run inside YouTube Music's own methods. Keep an
+     * unexpected extension-side failure from escaping into YTM and crashing
+     * its route or presenter lifecycle.
+     */
+    public static void safeClearActiveBrowseId() {
+        try { clearActiveBrowseId(); } catch (Throwable ignored) { }
+    }
+
+    public static void safeSetActiveBrowseId(String browseId) {
+        try { setActiveBrowseId(browseId); } catch (Throwable ignored) { }
+    }
+
+    public static void safeOnBrowseResponseBound(Object responseWrapper) {
+        try { onBrowseResponseBound(responseWrapper); } catch (Throwable ignored) { }
+    }
+
+    public static void safeOnArtistHeaderBound(Object presenter) {
+        try { onArtistHeaderBound(presenter); } catch (Throwable ignored) { }
+    }
+
+
     /** Called at the beginning of each YTM route metadata update. */
     public static void clearActiveBrowseId() {
         removeActiveLogo();
