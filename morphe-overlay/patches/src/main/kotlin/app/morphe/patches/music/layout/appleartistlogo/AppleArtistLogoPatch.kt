@@ -86,7 +86,7 @@ val appleArtistLogoPatch = patch(
             )
 
             // The entry insertion shifts the original final return by one instruction.
-            val returnIndex = implementation!!.instructions.count()
+            val returnIndex = implementation!!.instructions.count() - 1
             addInstruction(
                 returnIndex,
                 "invoke-static/range { p0 .. p0 }, " +
