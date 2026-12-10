@@ -13,6 +13,8 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import app.morphe.extension.music.settings.Settings;
+
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -314,6 +316,7 @@ public final class AppleArtistLogoPatch {
 
     /** Start Apple lookup only when both the header and catalogue evidence exist. */
     private static void maybeResolveAndRender(long generation) {
+        if (!Settings.APPLE_ARTIST_LOGOS_ENABLED.get()) return;
         final BoundHeader header;
         final List<String> titles;
         synchronized (LOCK) {
@@ -350,7 +353,8 @@ public final class AppleArtistLogoPatch {
             }
 
             host.post(() -> {
-                if (!isCurrentBinding(header.browseId, header.generation, host, title)
+                if (!Settings.APPLE_ARTIST_LOGOS_ENABLED.get()
+                        || !isCurrentBinding(header.browseId, header.generation, host, title)
                         || title.getParent() == null) {
                     releaseLookup(generation);
                     return;
@@ -359,6 +363,30 @@ public final class AppleArtistLogoPatch {
                 Log.i(TAG, "logo overlay rendered");
             });
         }));
+    }
+
+    /** Called by the Morphe switch when the user changes the feature state. */
+    public static void onSettingChanged(boolean enabled) {
+        if (!enabled) {
+            removeActiveLogo();
+            synchronized (LOCK) {
+                lookupGeneration = -1L;
+            }
+            Log.i(TAG, "artist logos disabled in Morphe settings");
+            return;
+        }
+
+        final BoundHeader header;
+        final long generation;
+        synchronized (LOCK) {
+            header = lastBoundHeader;
+            generation = routeGeneration;
+        }
+        if (header != null) {
+            View host = header.host.get();
+            if (host != null) host.post(() -> maybeResolveAndRender(generation));
+        }
+        Log.i(TAG, "artist logos enabled in Morphe settings");
     }
 
     /** Allow a later header/response rebind to retry transient lookup or image failures. */
@@ -415,7 +443,8 @@ public final class AppleArtistLogoPatch {
         Runnable place = () -> {
             // The title can be rebound while its first layout pass is pending.
             // Re-check the route and presenter binding on the UI thread.
-            if (!isCurrentBinding(header.browseId, header.generation,
+            if (!Settings.APPLE_ARTIST_LOGOS_ENABLED.get()
+                    || !isCurrentBinding(header.browseId, header.generation,
                     header.host.get(), title)
                     || title.getParent() != parent
                     || title.getWidth() <= 0 || title.getHeight() <= 0) return;
