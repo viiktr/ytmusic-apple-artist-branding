@@ -98,12 +98,12 @@ public final class AppleArtistLogoPatch {
      */
     public static void safeClearActiveBrowseId() {
         ensureSettingListenerRegistered();
-        try { clearActiveBrowseId(); catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
+        try { clearActiveBrowseId(); } catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
     }
 
     public static void safeSetActiveBrowseId(String browseId) {
         ensureSettingListenerRegistered();
-        try { setActiveBrowseId(browseId); catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
+        try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
     }
 
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
