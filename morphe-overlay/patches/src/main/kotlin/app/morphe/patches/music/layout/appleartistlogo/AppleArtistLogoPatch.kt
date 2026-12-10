@@ -9,6 +9,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
+import app.morphe.patches.music.misc.settings.settingsPatch
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
@@ -19,7 +20,7 @@ val appleArtistLogoPatch = patch(
     name = "Apple Music artist logos",
     description = "Shows verified transparent Apple Music artist wordmarks on YouTube Music artist pages."
 ) {
-    dependsOn(sharedExtensionPatch)
+    dependsOn(sharedExtensionPatch, settingsPatch)
     compatibleWith(APPLE_ARTIST_LOGO_COMPATIBILITY)
 
     execute {
