@@ -8,7 +8,7 @@ Last updated: 2026-12-09
 - Added `AppleCatalogueMatcher.java`, porting BitChord's conservative artist/title normalization: punctuation and accent folding, `$`/`s` equivalence, edition suffix cleanup, and a short-title evidence threshold. JVM tests pass.
 - Added `YtmArtistCatalogueExtractor.java`, a JSON renderer extractor that accepts only responsive list rows carrying a concrete `videoId`. Its fixture tests pass. It is not yet the parser for YouTube Music's internal protobuf response.
 - Added tests for Apple hydration parsing, artist matching, route state, and JSON catalogue extraction.
-- Recovered and inspected the exact YouTube Music 9.47.53.4 ARM64 APK. SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`.
+- Recovered and inspected the exact YouTube Music 9.47.53 ARM64 APK. SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`.
 - Identified the artist immersive-header presenter and exact model-to-presenter factory mapping.
 - Traced the artist route and the separate browse-response handoff in the target DEX.
 - Added Morphe route, browse-response, and post-bind presenter hooks in the project overlay.
@@ -50,7 +50,7 @@ Detailed route and presenter findings: [ARTIST_ROUTE_TRACE.md](ARTIST_ROUTE_TRAC
 | Connect catalogue titles to Apple artist resolver | Connected in extension; compile passed; runtime validation pending |
 | Render transparent Apple wordmark over hero | ImageView overlay implementation compiled; runtime/layout validation pending |
 | Build Morphe patch bundle | Done; three `.mpp` files uploaded as artifact `16329479371` (latest successful run) |
-| Download/verify exact 9.47.53.4 APK in CI | Blocked: APKPure endpoint returns HTTP 403; expected SHA-256 has not been verified in this run |\n| Apply bundle to exact 9.47.53.4 APK | Skipped because exact APK download/verification failed |
+| Download/verify exact 9.47.53 APK in CI | Blocked: APKPure endpoint returns HTTP 403; expected SHA-256 has not been verified in this run |\n| Apply bundle to exact 9.47.53 APK | Skipped because exact APK download/verification failed |
 | On-device test | Not started |
 
 ## Current implementation behaviour
@@ -69,7 +69,7 @@ The extension now starts the Apple catalogue resolver only after both an artist 
 
 ## Remaining engineering steps
 
-1. Verify the three fingerprints resolve exactly once against the 9.47.53.4 APK when the bundle is applied.
+1. Verify the three fingerprints resolve exactly once against the 9.47.53 APK when the bundle is applied.
 2. Inspect a captured `Lalts` artist-response protobuf and validate or replace the provisional title extractor.
 3. Validate Apple catalogue matching and `artistLogo` parsing with real artist examples.
 4. Test overlay placement, sizing, navigation cleanup, and stock-header fallback on-device.
