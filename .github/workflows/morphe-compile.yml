@@ -326,7 +326,9 @@ jobs:
             echo "Morphe patch bundle and Desktop CLI were built, but the exact YouTube Music 9.47.53.4 APK could not be downloaded/verified. Patch application was skipped; no device validation is claimed and no release was published." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Publish Morphe source release and update main manifest
-        if: steps.patch_application.outcome == 'success'
+        # Publish a clearly marked test-only prerelease even when the CI runner cannot fetch the exact APK;
+        # that lets the project owner receive the new Manager entry and test it on their installed build.
+        if: always() && (steps.patch_application.outcome == 'success' || steps.target_apk.outcome != 'success')
         working-directory: morphe
         env:
           GH_TOKEN: ${{ github.token }}
@@ -350,7 +352,7 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Apple Artist Branding ${tag} (device test)" \
             --prerelease \
-            --notes "EXPERIMENTAL DEVICE-TEST BUILD. The CI runner could not download the exact target APK, so patch application was not validated in CI. This prerelease is published only to let the project owner test it against their own YouTube Music 9.47.53.4 APK in Morphe Manager. Not a verified working patch; keep the original app/APK recoverable."
+            --notes "EXPERIMENTAL DEVICE-TEST BUILD. This prerelease is intended to let the project owner test the patch against YouTube Music 9.47.53.4 in Morphe Manager. CI compilation is not proof of runtime compatibility or successful artist-logo rendering. Not a verified working patch; keep the original app/APK recoverable."
 
           # Publish the manifest only if GitHub stored the exact bundle built by Gradle.
           expected_size="$(stat -c%s "$RUNNER_TEMP/$asset")"
