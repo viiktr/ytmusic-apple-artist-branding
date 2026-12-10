@@ -7,6 +7,7 @@ package app.morphe.extension.music.patches.appleartistlogo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -32,6 +33,7 @@ import java.util.concurrent.Executors;
  */
 @SuppressWarnings("unused")
 public final class AppleArtistLogoPatch {
+    private static final String TAG = "AppleArtistLogo";
     private static final Object LOCK = new Object();
 
     private static String activeBrowseId;
@@ -67,19 +69,19 @@ public final class AppleArtistLogoPatch {
      * its route or presenter lifecycle.
      */
     public static void safeClearActiveBrowseId() {
-        try { clearActiveBrowseId(); } catch (Throwable ignored) { }
+        try { clearActiveBrowseId(); } catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
     }
 
     public static void safeSetActiveBrowseId(String browseId) {
-        try { setActiveBrowseId(browseId); } catch (Throwable ignored) { }
+        try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
     }
 
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
-        try { onBrowseResponseBound(responseWrapper); } catch (Throwable ignored) { }
+        try { onBrowseResponseBound(responseWrapper); } catch (Throwable error) { Log.e(TAG, "browse-response callback failed", error); }
     }
 
     public static void safeOnArtistHeaderBound(Object presenter) {
-        try { onArtistHeaderBound(presenter); } catch (Throwable ignored) { }
+        try { onArtistHeaderBound(presenter); } catch (Throwable error) { Log.e(TAG, "artist-header callback failed", error); }
     }
 
 
@@ -111,6 +113,7 @@ public final class AppleArtistLogoPatch {
             activeCatalogueTitles = Collections.emptyList();
             lookupGeneration = -1L;
             // clear+publish are one route event; do not advance generation twice.
+            Log.i(TAG, "route captured: artist=" + (activeBrowseId != null));
         }
     }
 
@@ -136,12 +139,14 @@ public final class AppleArtistLogoPatch {
             responseGeneration = generation;
             activeCatalogueTitles = Collections.emptyList();
         }
+        Log.i(TAG, "browse response captured; payload=" + response.getClass().getName());
 
         // Protobuf traversal is bounded and runs away from YTM's UI callback.
         // Capture the resolved protobuf object in an effectively-final reference for the worker.
         final Object capturedResponse = response;
         CATALOGUE_WORKER.execute(() -> runWorkerSafely(() -> {
             List<String> titles = ArtistCatalogueIntrospector.extract(capturedResponse);
+            Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
             if (titles.isEmpty()) return;
             synchronized (LOCK) {
                 if (generation == routeGeneration && sequence == responseSequence
@@ -195,8 +200,10 @@ public final class AppleArtistLogoPatch {
         TextView title = readTextViewField(presenter, "g");
         String artistName = title == null ? null : title.getText().toString();
         if (host == null || title == null || artistName == null || artistName.trim().isEmpty()) {
+            Log.w(TAG, "artist header fields not resolved; host=" + (host != null) + ", title=" + (title != null));
             return;
         }
+        Log.i(TAG, "artist header captured; titleView=" + title.getClass().getName());
 
         synchronized (LOCK) {
             if (generation != routeGeneration || !browseId.equals(activeBrowseId)) {
@@ -323,11 +330,13 @@ public final class AppleArtistLogoPatch {
             AppleArtistLogoResolver.Result result =
                     LOGO_RESOLVER.resolve(header.browseId, header.artistName, titles);
             if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) {
+                Log.w(TAG, "Apple resolver returned no logo; artist=" + header.artistName);
                 releaseLookup(generation);
                 return;
             }
             Bitmap bitmap = downloadLogo(result.logoUrl);
             if (bitmap == null) {
+                Log.w(TAG, "logo image download/decode failed");
                 releaseLookup(generation);
                 return;
             }
@@ -347,6 +356,7 @@ public final class AppleArtistLogoPatch {
                     return;
                 }
                 renderLogo(header, title, bitmap);
+                Log.i(TAG, "logo overlay rendered");
             });
         }));
     }
