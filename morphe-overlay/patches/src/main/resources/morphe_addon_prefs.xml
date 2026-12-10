@@ -4,7 +4,7 @@
         <SwitchPreference
             android:key="morphe_apple_artist_logos_enabled"
             android:defaultValue="true"
-            android:title="@string/morphe_apple_artist_logos_title"
-            android:summary="@string/morphe_apple_artist_logos_summary" />
+            android:title="Apple Music artist logos"
+            android:summary="Show Apple Music artist wordmarks on artist pages." />
     </screen>
 </morphe-add-on-preferences>
