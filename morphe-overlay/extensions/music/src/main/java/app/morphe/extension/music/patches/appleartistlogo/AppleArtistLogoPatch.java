@@ -322,9 +322,15 @@ public final class AppleArtistLogoPatch {
         LOGO_WORKER.execute(() -> runWorkerSafely(() -> {
             AppleArtistLogoResolver.Result result =
                     LOGO_RESOLVER.resolve(header.browseId, header.artistName, titles);
-            if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) return;
+            if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) {
+                releaseLookup(generation);
+                return;
+            }
             Bitmap bitmap = downloadLogo(result.logoUrl);
-            if (bitmap == null) return;
+            if (bitmap == null) {
+                releaseLookup(generation);
+                return;
+            }
 
             View host = header.host.get();
             TextView title = header.title.get();
@@ -337,6 +343,13 @@ public final class AppleArtistLogoPatch {
                 renderLogo(header, title, bitmap);
             });
         }));
+    }
+
+    /** Allow a later header/response rebind to retry transient lookup or image failures. */
+    private static void releaseLookup(long generation) {
+        synchronized (LOCK) {
+            if (generation == routeGeneration) lookupGeneration = -1L;
+        }
     }
 
     /*
