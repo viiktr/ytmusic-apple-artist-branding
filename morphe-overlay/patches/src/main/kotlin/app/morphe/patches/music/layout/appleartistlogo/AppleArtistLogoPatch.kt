@@ -1,5 +1,5 @@
 /*
- * Apple Music artist wordmarks for YouTube Music 9.47.53.4.
+ * Apple Music artist wordmarks for YouTube Music 9.47.53 (version code 94753240).
  */
 package app.morphe.patches.music.layout.appleartistlogo
 
