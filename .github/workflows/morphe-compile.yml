@@ -219,16 +219,12 @@ jobs:
           source = Path("branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/AppleArtistLogoPatch.kt").read_text()
           required = [
               'inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")',
-              'readXml(declarationStream)',
-              '"res/xml/morphe_prefs.xml"',
-              '"res/xml/morphe_prefs_icons.xml"',
-              '"res/xml/morphe_prefs_icons_bold.xml"',
-              'target.appendCopy(preference)',
+              'resourceFile("morphe_addon_prefs.xml", copy = false).writeBytes(stream.readBytes())',
           ]
           missing = [item for item in required if item not in source]
           if missing:
               raise SystemExit("ERROR: explicit Appearance preference merge is incomplete: " + ", ".join(missing))
-          print("Verified: bundled switch targets Morphe Appearance and patch source explicitly merges it into all three settings XML variants.")
+          print("Verified: bundled switch targets Morphe Appearance and patch source stages the declaration into the APK for Morphe Settings to merge and remove.")
           PY
 
           # Inspect the actual embedded source before publishing; do not assume manifest formatting.
