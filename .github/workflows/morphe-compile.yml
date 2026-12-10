@@ -111,6 +111,11 @@ jobs:
           print("\\n".join(remaining))
           PY
 
+          # The upstream test tree covers every stock patch. Those tests cannot compile
+          # after the production patch sources above have been intentionally removed.
+          # Project-owned JVM tests live in the separate android module and remain intact.
+          rm -rf morphe/patches/src/test/kotlin
+
           # Point the .mpp manifest at this project, not the upstream Morphe catalogue.
           # Morphe Manager uses the manifest Source to locate patches-list.json.
           python3 - <<'PY'
