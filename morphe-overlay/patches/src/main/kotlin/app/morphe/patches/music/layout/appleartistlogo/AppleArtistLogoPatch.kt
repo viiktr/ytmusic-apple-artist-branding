@@ -57,23 +57,36 @@ val appleArtistLogoPatch = patch(
             }
         }
 
-        BrowseResponseBindFingerprint.let { fingerprint ->
-            fingerprint.method.apply {
-                // IPUT_OBJECT (format 22c) stores the response wrapper from register A; B is the BrowseModel instance.
-                val index = fingerprint.instructionMatches.single().index
-                val instruction = getInstruction(index) as TwoRegisterInstruction
-                val register = instruction.registerA
-                addInstruction(
-                    index + 1,
-                    "invoke-static/range { v$register .. v$register }, " +
-                        "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
-                )
-            }
+        BrowseResponseBindFingerprint.method.apply {
+            // Trace every invocation first: this is a multi-purpose synthetic lambda dispatcher.
+            addInstruction(
+                0,
+                "invoke-static/range { p0 .. p0 }, " +
+                    "$EXTENSION_CLASS->safeTraceBrowseCallbackEntered(Ljava/lang/Object;)V"
+            )
+
+            // The entry insertion shifts the matched response assignment by one instruction.
+            val index = fingerprint.instructionMatches.single().index + 1
+            val instruction = getInstruction(index) as TwoRegisterInstruction
+            val register = instruction.registerA
+            addInstruction(
+                index + 1,
+                "invoke-static/range { v$register .. v$register }, " +
+                    "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
+            )
         }
 
         ArtistHeaderBindFingerprint.method.apply {
-            // The presenter is p0. Run after the model has been bound so its title and host views exist.
-            val returnIndex = implementation!!.instructions.count() - 1
+            // Trace entry separately from the post-bind callback. If entry appears without
+            // the bound callback, the method is entered but its exit path differs.
+            addInstruction(
+                0,
+                "invoke-static/range { p0 .. p0 }, " +
+                    "$EXTENSION_CLASS->safeTraceArtistHeaderEntered(Ljava/lang/Object;)V"
+            )
+
+            // The entry insertion shifts the original final return by one instruction.
+            val returnIndex = implementation!!.instructions.count()
             addInstruction(
                 returnIndex,
                 "invoke-static/range { p0 .. p0 }, " +
