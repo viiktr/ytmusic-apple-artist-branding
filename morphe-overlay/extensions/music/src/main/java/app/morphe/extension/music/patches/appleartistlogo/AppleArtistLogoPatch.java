@@ -140,7 +140,7 @@ public final class AppleArtistLogoPatch {
         // Protobuf traversal is bounded and runs away from YTM's UI callback.
         // Capture the resolved protobuf object in an effectively-final reference for the worker.
         final Object capturedResponse = response;
-        CATALOGUE_WORKER.execute(() -> {
+        CATALOGUE_WORKER.execute(() -> runWorkerSafely(() -> {
             List<String> titles = ArtistCatalogueIntrospector.extract(capturedResponse);
             if (titles.isEmpty()) return;
             synchronized (LOCK) {
@@ -151,7 +151,7 @@ public final class AppleArtistLogoPatch {
                 }
             }
             maybeResolveAndRender(generation);
-        });
+        }));
     }
 
     /** Returns a snapshot of extracted track titles for the current artist route. */
@@ -319,7 +319,7 @@ public final class AppleArtistLogoPatch {
             titles = new ArrayList<>(activeCatalogueTitles);
         }
 
-        LOGO_WORKER.execute(() -> {
+        LOGO_WORKER.execute(() -> runWorkerSafely(() -> {
             AppleArtistLogoResolver.Result result =
                     LOGO_RESOLVER.resolve(header.browseId, header.artistName, titles);
             if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) return;
@@ -336,7 +336,20 @@ public final class AppleArtistLogoPatch {
                         || title.getParent() == null) return;
                 renderLogo(header, title, bitmap);
             });
-        });
+        }));
+    }
+
+    /*
+     * These callbacks execute on background executor threads. Android treats an
+     * uncaught exception on any app thread as a process-fatal crash, so isolate
+     * optional catalogue/branding work from YouTube Music's process lifecycle.
+     */
+    private static void runWorkerSafely(Runnable task) {
+        try {
+            task.run();
+        } catch (Throwable ignored) {
+            // A failed lookup or changed protobuf layout must never crash YTM.
+        }
     }
 
     private static Bitmap downloadLogo(String address) {
