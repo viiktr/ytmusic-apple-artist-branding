@@ -48,6 +48,47 @@ jobs:
              morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/
           cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
              morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
+          # Register a persistent Morphe setting and expose it in the Music settings UI.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          settings = Path("morphe/extensions/music/src/main/java/app/morphe/extension/music/settings/Settings.java")
+          source = settings.read_text(encoding="utf-8")
+          class_marker = "public class Settings extends SharedYouTubeSettings {"
+          setting = "\\n    // Apple artist wordmarks.\\n    public static final BooleanSetting APPLE_ARTIST_LOGOS_ENABLED = new BooleanSetting(\\\"morphe_apple_artist_logos_enabled\\\", TRUE, true);\\n"
+          if "APPLE_ARTIST_LOGOS_ENABLED" not in source:
+              if source.count(class_marker) != 1:
+                  raise SystemExit("Could not locate unique Morphe Music Settings class declaration")
+              source = source.replace(class_marker, class_marker + setting, 1)
+              settings.write_text(source, encoding="utf-8")
+
+          fragment = Path("morphe/extensions/music/src/main/java/app/morphe/extension/music/settings/preference/MusicPreferenceFragment.java")
+          source = fragment.read_text(encoding="utf-8")
+          imports = "import app.morphe.extension.music.settings.Settings;\\nimport app.morphe.extension.music.patches.appleartistlogo.AppleArtistLogoPatch;\\nimport app.morphe.extension.shared.settings.preference.BooleanSettingPreference;\\n"
+          import_marker = "import app.morphe.extension.music.settings.MusicActivityHook;\\n"
+          if "BooleanSettingPreference" not in source:
+              if source.count(import_marker) != 1:
+                  raise SystemExit("Could not locate MusicPreferenceFragment import insertion point")
+              source = source.replace(import_marker, import_marker + imports, 1)
+          init_marker = "            preferenceScreen = getPreferenceScreen();\\n"
+          preference = """            preferenceScreen = getPreferenceScreen();
+                      BooleanSettingPreference appleArtistLogos = new BooleanSettingPreference(
+                              getContext(), Settings.APPLE_ARTIST_LOGOS_ENABLED);
+                      appleArtistLogos.setTitle(\"Apple Artist Logos\");
+                      appleArtistLogos.setSummary(\"Show Apple Music artist wordmarks on artist pages.\");
+                      appleArtistLogos.setOnPreferenceChangeListener((preference, newValue) -> {
+                          AppleArtistLogoPatch.onSettingChanged(Boolean.TRUE.equals(newValue));
+                          return true;
+                      });
+                      preferenceScreen.addPreference(appleArtistLogos);
+          """
+          if "appleArtistLogos" not in source:
+              if source.count(init_marker) != 1:
+                  raise SystemExit("Could not locate unique MusicPreferenceFragment initialization point")
+              source = source.replace(init_marker, preference, 1)
+          fragment.write_text(source, encoding="utf-8")
+          print("Registered persistent Apple Artist Logos switch in Morphe Music settings.")
+          PY
           python3 - <<'PY'
           from pathlib import Path
           import shutil
