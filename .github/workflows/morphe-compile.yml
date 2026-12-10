@@ -65,6 +65,7 @@ jobs:
           fragment = Path("morphe/extensions/music/src/main/java/app/morphe/extension/music/settings/preference/MusicPreferenceFragment.java")
           source = fragment.read_text(encoding="utf-8")
           imports = (
+              "import android.preference.Preference;\\n"
               "import app.morphe.extension.music.settings.Settings;\\n"
               "import app.morphe.extension.music.patches.appleartistlogo.AppleArtistLogoPatch;\\n"
               "import app.morphe.extension.shared.settings.preference.BooleanSettingPreference;\\n"
