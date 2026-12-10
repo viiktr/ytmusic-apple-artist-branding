@@ -78,7 +78,7 @@ jobs:
 
           init_marker = "            preferenceScreen = getPreferenceScreen();\n"
           insertion = """            preferenceScreen = getPreferenceScreen();
-                      Preference appearance = preferenceScreen.findPreference("morphe_appearance_screen");
+                      Preference appearance = preferenceScreen.findPreference("morphe_appearance_screen_sort_by_title");
                       if (appearance instanceof PreferenceScreen appearanceScreen) {
                           BooleanSettingPreference appleArtistLogos = new BooleanSettingPreference(
                                   getContext(), Settings.APPLE_ARTIST_LOGOS_ENABLED);
