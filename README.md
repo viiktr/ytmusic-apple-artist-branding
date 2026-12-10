@@ -14,7 +14,7 @@ Open the link on Android with Morphe Manager installed, review the source detail
 
 - App: YouTube Music for Android
 - Package: `com.google.android.apps.youtube.music`
-- Target: **9.47.53.4 (version code 94753240), ARM64**
+- Target: **9.47.53 (version code 94753240), ARM64**
 - APK SHA-256: `bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`
 - Baseline: clean, unmodified APK supplied by the project owner
 
@@ -32,14 +32,14 @@ The identity gate is a YouTube artist channel browse ID beginning with `UC`. `FE
 - [x] Apple catalogue resolver, conservative title matcher, route-generation guards, and hero-wordmark overlay implemented.
 - [x] JVM tests and Morphe overlay compilation pass.
 - [x] Three Morphe `.mpp` bundles have been generated and uploaded as GitHub Actions artifacts.
-- [ ] Apply the bundle to the exact 9.47.53.4 APK. The CI runner currently receives HTTP 403 from the APKPure download endpoint, so owner-side testing in Morphe Manager is the next validation step.
+- [ ] Apply the bundle to the 9.47.53 APK (version code 94753240). The CI runner currently receives HTTP 403 from the APKPure download endpoint, so owner-side testing in Morphe Manager is the next validation step.
 - [ ] Validate the provisional protobuf catalogue-title extractor against a captured live artist response.
 - [ ] Validate Apple artist matching and wordmark metadata with real artist examples.
 - [ ] Test overlay placement, navigation cleanup, and stock-header fallback on-device.
 
-Latest successful Morphe build: [GitHub Actions run 48394893172](https://github.com/viiktr/ytmusic-apple-artist-branding/actions/runs/48394893172). Its compiled bundle artifact is [apple-artist-logo-morphe-patch](https://github.com/viiktr/ytmusic-apple-artist-branding/actions/runs/48394893172/artifacts/16329479371) (36.9 MB; expires 2026-12-23).
+Latest successful Morphe build: [GitHub Actions run 48597406302](https://github.com/viiktr/ytmusic-apple-artist-branding/actions/runs/48597406302). Its compiled bundle artifact is [apple-artist-logo-morphe-patch](https://github.com/viiktr/ytmusic-apple-artist-branding/actions/runs/48597406302/artifacts/16429508891) (about 30.9 MB; expires 2026-12-24).
 
-**Experimental device-test release:** because CI cannot fetch the exact APK (HTTP 403), a prerelease bundle may be exposed to the project owner's already-installed YouTube Music 9.47.53.4 through Morphe Manager for a controlled test. This is not a verified working patch. Keep the original app/APK recoverable; if patching or launch fails, restore the original unmodified app. Do not treat this prerelease as generally compatible or stable.
+**Experimental device-test release:** because CI cannot fetch the exact APK (HTTP 403), a prerelease bundle may be exposed to the project owner's already-installed YouTube Music 9.47.53 through Morphe Manager for a controlled test. This is not a verified working patch. Keep the original app/APK recoverable; if patching or launch fails, restore the original unmodified app. Do not treat this prerelease as generally compatible or stable.
 
 ## Morphe integration
 
