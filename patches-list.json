@@ -4,7 +4,7 @@
   "patches": [
     {
       "name": "Apple Music artist logos",
-      "description": "Shows verified Apple Music artist wordmarks on YouTube Music artist pages.",
+      "description": "Diagnostic no-injection build to verify patch application without runtime hooks.",
       "default": true,
       "category": null,
       "compatiblePackages": [
