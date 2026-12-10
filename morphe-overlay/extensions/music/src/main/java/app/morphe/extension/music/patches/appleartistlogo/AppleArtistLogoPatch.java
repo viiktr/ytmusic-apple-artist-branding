@@ -169,7 +169,10 @@ public final class AppleArtistLogoPatch {
         final long generation;
         final long sequence;
         synchronized (LOCK) {
-            if (activeBrowseId == null) return;
+            if (activeBrowseId == null) {
+                Log.w(TAG, "browse response ignored: no active artist route");
+                return;
+            }
             browseId = activeBrowseId;
             generation = routeGeneration;
             sequence = ++responseSequence;
@@ -186,7 +189,10 @@ public final class AppleArtistLogoPatch {
         CATALOGUE_WORKER.execute(() -> runWorkerSafely(() -> {
             List<String> titles = ArtistCatalogueIntrospector.extract(capturedResponse);
             Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
-            if (titles.isEmpty()) return;
+            if (titles.isEmpty()) {
+                Log.w(TAG, "catalogue extraction produced no track-title candidates; response=" + capturedResponse.getClass().getName());
+                return;
+            }
             synchronized (LOCK) {
                 if (generation == routeGeneration && sequence == responseSequence
                         && browseId.equals(activeBrowseId) && browseId.equals(responseBrowseId)
@@ -231,6 +237,7 @@ public final class AppleArtistLogoPatch {
             generation = routeGeneration;
             if (browseId == null) {
                 lastBoundHeader = null;
+                Log.w(TAG, "artist header ignored: no active artist route");
                 return;
             }
         }
@@ -441,8 +448,8 @@ public final class AppleArtistLogoPatch {
     private static void runWorkerSafely(Runnable task) {
         try {
             task.run();
-        } catch (Throwable ignored) {
-            // A failed lookup or changed protobuf layout must never crash YTM.
+        } catch (Throwable error) {
+            Log.e(TAG, "background artist-logo task failed", error);
         }
     }
 
@@ -459,7 +466,8 @@ public final class AppleArtistLogoPatch {
             try (InputStream input = connection.getInputStream()) {
                 return BitmapFactory.decodeStream(input);
             }
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            Log.e(TAG, "logo image request failed", error);
             return null;
         } finally {
             if (connection != null) connection.disconnect();
