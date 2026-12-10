@@ -205,7 +205,7 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
-          declaration = Path("branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml")
+          declaration = Path("../branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml")
           root = ET.parse(declaration).getroot()
           screens = list(root)
           if root.tag != "morphe-add-on-preferences" or len(screens) != 1:
@@ -216,7 +216,7 @@ jobs:
           preferences = list(screen)
           if len(preferences) != 1 or preferences[0].attrib.get("{http://schemas.android.com/apk/res/android}key") != "morphe_apple_artist_logos_enabled":
               raise SystemExit("ERROR: expected exactly one Apple artist-logo switch")
-          source = Path("branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/AppleArtistLogoPatch.kt").read_text()
+          source = Path("../branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/AppleArtistLogoPatch.kt").read_text()
           required = [
               'inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")',
               'resourceFile("morphe_addon_prefs.xml", copy = false).writeBytes(stream.readBytes())',
