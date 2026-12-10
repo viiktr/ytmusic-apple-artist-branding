@@ -89,11 +89,67 @@ jobs:
           mkdir -p morphe/patches/src/main/resources/addon
           cp branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml \
              morphe/patches/src/main/resources/addon/morphe_addon_prefs.xml
-          # Keep the upstream patch sources intact. The artist-logo patch depends on
-          # Morphe's stock YouTube Music Settings patch so its finalize phase can merge
-          # the add-on preference declaration into the actual Appearance screen.
-          # Pruning these sources silently removes that dependency and leaves the XML
-          # declaration unconsumed in the patched APK.
+          # This is an add-on bundle, not a second copy of Morphe's core patch catalogue.
+          # Keep only the artist-logo patch and the minimal shared extension support it needs.
+          # In particular, do not bundle stock SettingsPatch: the main Morphe source already
+          # applies that patch, and a duplicate dependency runs AddBrandLicensePatch twice.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("morphe/patches/src/main/kotlin/app/morphe/patches")
+
+          # TranslationsJson is a build-time utility declared in AddResourcesPatch.kt.
+          # Keep only that utility, not the unrelated Add Resources patch definition.
+          resource_source = root / "all/misc/resources/AddResourcesPatch.kt"
+          resource_text = resource_source.read_text(encoding="utf-8")
+          marker = "internal object TranslationsJson {"
+          start = resource_text.find(marker)
+          if start < 0:
+              raise SystemExit("Could not locate TranslationsJson in upstream AddResourcesPatch.kt")
+          utility = resource_text[start:]
+          utility_dir = root / "music/misc/resources"
+          utility_dir.mkdir(parents=True, exist_ok=True)
+          utility_file = utility_dir / "TranslationsJson.kt"
+          utility_file.write_text(
+              """package app.morphe.patches.all.misc.resources
+
+          import org.xml.sax.Attributes
+          import org.xml.sax.helpers.DefaultHandler
+          import java.io.File
+          import java.io.InputStream
+          import javax.xml.parsers.SAXParserFactory
+
+          private const val TRANSLATIONS_BUNDLED_DIR = "addresources-json"
+
+          """ + utility,
+              encoding="utf-8",
+          )
+
+          keep_files = {
+              root / "music/shared/Constants.kt",
+              root / "music/shared/Fingerprints.kt",
+              utility_file,
+          }
+          keep_dirs = [
+              root / "music/layout/appleartistlogo",
+              root / "music/misc/extension",
+          ]
+          removed = 0
+          for path in root.rglob("*.kt"):
+              if path in keep_files or any(path == d or d in path.parents for d in keep_dirs):
+                  continue
+              path.unlink()
+              removed += 1
+          for directory in sorted((p for p in root.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+              try:
+                  directory.rmdir()
+              except OSError:
+                  pass
+          remaining = sorted(str(p.relative_to(root)) for p in root.rglob("*.kt"))
+          print(f"Removed {removed} unrelated Kotlin patch sources.")
+          print("Retained patch sources:")
+          print("\\n".join(remaining))
+          PY
 
           # The upstream test tree covers every stock patch. Those tests cannot compile
           # after the production patch sources above have been intentionally removed.
