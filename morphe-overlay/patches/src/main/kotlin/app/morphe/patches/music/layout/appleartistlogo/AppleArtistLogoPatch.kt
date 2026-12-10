@@ -7,7 +7,6 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
-import com.android.tools.smali.dexlib2.iface.instruction.ThreeRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
@@ -27,7 +26,8 @@ val appleArtistLogoPatch = patch(
                 // Read the original match before inserting at index 0: that insertion shifts
                 // every original instruction index by one.
                 val index = fingerprint.instructionMatches.single().index
-                val instruction = getInstruction(index) as ThreeRegisterInstruction
+                // IPUT_OBJECT uses DEX format 22c (two registers plus a field reference).
+                val instruction = getInstruction(index) as TwoRegisterInstruction
                 val register = instruction.registerA
 
                 // Invalidate the previous artist as soon as YTM starts processing a new route.
@@ -36,7 +36,7 @@ val appleArtistLogoPatch = patch(
                     "invoke-static {}, $EXTENSION_CLASS->safeClearActiveBrowseId()V"
                 )
 
-                // IPUT_OBJECT is a three-register DEX instruction. After the entry insertion,
+                // After the entry insertion,
                 // the callback belongs at original index + 2 (after the field write).
                 addInstruction(
                     index + 2,
@@ -48,7 +48,7 @@ val appleArtistLogoPatch = patch(
 
         BrowseResponseBindFingerprint.let { fingerprint ->
             fingerprint.method.apply {
-                // IPUT_OBJECT stores the response wrapper from register A; B is the BrowseModel instance.
+                // IPUT_OBJECT (format 22c) stores the response wrapper from register A; B is the BrowseModel instance.
                 val index = fingerprint.instructionMatches.single().index
                 val instruction = getInstruction(index) as TwoRegisterInstruction
                 val register = instruction.registerA
