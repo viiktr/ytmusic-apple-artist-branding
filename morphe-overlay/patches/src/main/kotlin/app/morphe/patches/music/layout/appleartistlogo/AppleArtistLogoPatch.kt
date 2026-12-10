@@ -32,13 +32,13 @@ val appleArtistLogoPatch = patch(
             addInstruction(
                 match.index + 1,
                 "invoke-static/range { v$browseIdRegister .. v$browseIdRegister }, " +
-                    "$EXTENSION_CLASS->setActiveBrowseId(Ljava/lang/String;)V"
+                    "$EXTENSION_CLASS->safeSetActiveBrowseId(Ljava/lang/String;)V"
             )
 
             // Invalidate the previous route before any early return in this handler.
             addInstruction(
                 0,
-                "invoke-static {}, $EXTENSION_CLASS->clearActiveBrowseId()V"
+                "invoke-static {}, $EXTENSION_CLASS->safeClearActiveBrowseId()V"
             )
         }
 
@@ -52,7 +52,7 @@ val appleArtistLogoPatch = patch(
             addInstruction(
                 match.index + 1,
                 "invoke-static/range { v$responseRegister .. v$responseRegister }, " +
-                    "$EXTENSION_CLASS->onBrowseResponseBound(Ljava/lang/Object;)V"
+                    "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
             )
         }
 
@@ -62,7 +62,7 @@ val appleArtistLogoPatch = patch(
             addInstruction(
                 insertIndex,
                 "invoke-static/range { p0 .. p0 }, " +
-                    "$EXTENSION_CLASS->onArtistHeaderBound(Ljava/lang/Object;)V"
+                    "$EXTENSION_CLASS->safeOnArtistHeaderBound(Ljava/lang/Object;)V"
             )
         }
     }
