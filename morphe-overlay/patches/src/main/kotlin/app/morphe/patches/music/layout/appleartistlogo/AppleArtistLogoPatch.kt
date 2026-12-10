@@ -9,7 +9,6 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
-import app.morphe.patches.music.misc.settings.settingsPatch
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
@@ -20,13 +19,14 @@ val appleArtistLogoPatch = patch(
     name = "Apple Music artist logos",
     description = "Shows verified transparent Apple Music artist wordmarks on YouTube Music artist pages."
 ) {
-    dependsOn(sharedExtensionPatch, settingsPatch)
+    dependsOn(sharedExtensionPatch)
     compatibleWith(APPLE_ARTIST_LOGO_COMPATIBILITY)
 
     execute {
-        // Stage the add-on declaration as a raw APK entry. Morphe's stock Settings
-        // patch consumes and deletes this file in its finalize block after all patches
-        // have executed. Merely packaging the XML in this .mpp is not sufficient.
+        // Stage the add-on declaration for Morphe's existing Settings patch to merge.
+        // Do not depend on settingsPatch here: it is already supplied by the main Morphe
+        // source. Pulling it into this add-on bundle creates a second SettingsPatch graph,
+        // which attempts to add MORPHE_BRANDING.TXT a second time and aborts clean APKs.
         val declarationStream = inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")
             ?: throw IllegalStateException("Missing bundled Apple artist-logo preference declaration")
         declarationStream.use { stream ->
