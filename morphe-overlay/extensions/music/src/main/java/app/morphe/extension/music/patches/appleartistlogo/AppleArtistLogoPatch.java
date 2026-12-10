@@ -14,7 +14,6 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import app.morphe.extension.music.settings.Settings;
 import app.morphe.extension.shared.settings.Setting;
 
 import java.io.InputStream;
@@ -38,6 +37,7 @@ import java.util.concurrent.Executors;
 @SuppressWarnings("unused")
 public final class AppleArtistLogoPatch {
     private static final String TAG = "AppleArtistLogo";
+    private static final String ENABLED_KEY = "morphe_apple_artist_logos_enabled";
     private static final Object LOCK = new Object();
 
     /*
@@ -48,10 +48,19 @@ public final class AppleArtistLogoPatch {
     private static boolean settingListenerRegistered;
     private static final SharedPreferences.OnSharedPreferenceChangeListener SETTING_LISTENER =
             (preferences, key) -> {
-                if (key == null || Settings.APPLE_ARTIST_LOGOS_ENABLED.key.equals(key)) {
-                    onSettingChanged(Settings.APPLE_ARTIST_LOGOS_ENABLED.get());
+                if (key == null || ENABLED_KEY.equals(key)) {
+                    onSettingChanged(preferences.getBoolean(ENABLED_KEY, true));
                 }
             };
+
+    private static boolean isArtistLogosEnabled() {
+        try {
+            return Setting.preferences.preferences.getBoolean(ENABLED_KEY, true);
+        } catch (Throwable error) {
+            Log.w(TAG, "could not read artist-logo preference; using enabled default", error);
+            return true;
+        }
+    }
 
     private static synchronized void ensureSettingListenerRegistered() {
         if (settingListenerRegistered) return;
@@ -344,7 +353,7 @@ public final class AppleArtistLogoPatch {
 
     /** Start Apple lookup only when both the header and catalogue evidence exist. */
     private static void maybeResolveAndRender(long generation) {
-        if (!Settings.APPLE_ARTIST_LOGOS_ENABLED.get()) return;
+        if (!isArtistLogosEnabled()) return;
         final BoundHeader header;
         final List<String> titles;
         synchronized (LOCK) {
@@ -381,7 +390,7 @@ public final class AppleArtistLogoPatch {
             }
 
             host.post(() -> {
-                if (!Settings.APPLE_ARTIST_LOGOS_ENABLED.get()
+                if (!isArtistLogosEnabled()
                         || !isCurrentBinding(header.browseId, header.generation, host, title)
                         || title.getParent() == null) {
                     releaseLookup(generation);
@@ -471,7 +480,7 @@ public final class AppleArtistLogoPatch {
         Runnable place = () -> {
             // The title can be rebound while its first layout pass is pending.
             // Re-check the route and presenter binding on the UI thread.
-            if (!Settings.APPLE_ARTIST_LOGOS_ENABLED.get()
+            if (!isArtistLogosEnabled()
                     || !isCurrentBinding(header.browseId, header.generation,
                     header.host.get(), title)
                     || title.getParent() != parent
