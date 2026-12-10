@@ -326,9 +326,9 @@ jobs:
             echo "Morphe patch bundle and Desktop CLI were built, but the exact YouTube Music 9.47.53.4 APK could not be downloaded/verified. Patch application was skipped; no device validation is claimed and no release was published." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Publish Morphe source release and update main manifest
-        # Publish a clearly marked test-only prerelease even when the CI runner cannot fetch the exact APK;
-        # that lets the project owner receive the new Manager entry and test it on their installed build.
-        if: always() && (steps.patch_application.outcome == 'success' || steps.target_apk.outcome != 'success')
+        # Publish only after the exact target APK was verified and patch application succeeded.
+        # A compiled .mpp alone is not safe to distribute as a working update.
+        if: steps.patch_application.outcome == 'success'
         working-directory: morphe
         env:
           GH_TOKEN: ${{ github.token }}
