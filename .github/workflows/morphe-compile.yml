@@ -43,12 +43,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo
-          mkdir -p morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo
+          # This diagnostic intentionally excludes the custom Java extension.
+          # Remove any stale copy before compiling so it cannot enter the bundle.
+          rm -rf morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo
           cp branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/*.kt \
              morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/
-          cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
-             morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
-
           # Build a genuinely isolated patch bundle: keep the custom patch and only
           # its shared extension bootstrap/constants. Filtering patches-list.json
           # alone does not remove the other compiled patch definitions from the .mpp.
@@ -130,7 +129,7 @@ jobs:
           print("Configured bundle source: git@github.com:viiktr/ytmusic-apple-artist-branding.git")
           PY
 
-      - name: Compile extension, build Android patch bundle, and generate patch catalogue
+      - name: Build no-extension diagnostic bundle and generate patch catalogue
         working-directory: morphe
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -142,7 +141,6 @@ jobs:
           rm -f patches/build/libs/*.mpp
           for attempt in 1 2 3; do
             if ./gradlew --no-daemon --max-workers=2 \
-              :extensions:music:compileReleaseJavaWithJavac \
               :patches:buildAndroid \
               :patches:generatePatchesList \
               -PpatchesName='Apple Artist Branding'; then
