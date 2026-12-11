@@ -234,7 +234,7 @@ public final class AppleArtistLogoPatch {
     /** Diagnostic exit hook: confirms the exact artist presenter was instantiated. */
     public static void safeTraceArtistPresenterConstructed(Object presenter) {
         try {
-            View host = presenter == null ? null : readViewField(presenter, "e");
+            View host = presenter == null ? null : readViewField(presenter, "f");
             TextView title = presenter == null ? null : readTextViewField(presenter, "g");
             Log.w(TAG, "DIAG callback=artist-presenter-constructed class="
                     + (presenter == null ? "null" : presenter.getClass().getName())
@@ -259,13 +259,6 @@ public final class AppleArtistLogoPatch {
         Log.w(TAG, "DIAG callback=artist-header presenter="
                 + (presenter == null ? "null" : presenter.getClass().getName()));
         try { onArtistHeaderBound(presenter, "g"); } catch (Throwable error) { Log.e(TAG, "artist-header callback failed", error); }
-    }
-
-    /** Ljcc uses the inherited r TextView as its visible title. */
-    public static void safeOnArtistHeaderBoundFromLjcc(Object presenter) {
-        Log.w(TAG, "DIAG callback=artist-header-ljcc presenter="
-                + (presenter == null ? "null" : presenter.getClass().getName()));
-        try { onArtistHeaderBound(presenter, "r"); } catch (Throwable error) { Log.e(TAG, "artist-header Ljcc callback failed", error); }
     }
 
 
@@ -416,7 +409,7 @@ public final class AppleArtistLogoPatch {
             }
         }
 
-        View host = readViewField(presenter, "e");
+        View host = readViewField(presenter, "f");
         if (host instanceof ViewGroup) dumpHeaderTextViews((ViewGroup) host);
         TextView fieldTitle = readTextViewField(presenter, titleField);
         String artistName = fieldTitle == null ? null : fieldTitle.getText().toString();
