@@ -337,20 +337,31 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // The presenter can retain a compact/collapsed copy of the artist name.
-            // Find the actual visible title in the selected header hierarchy instead
-            // of blindly overlaying that stale or off-screen TextView.
+            // The Ljcc presenter field is not necessarily the large hero title:
+            // in YTM 9.47.53 it can point at a compact duplicate positioned over
+            // the artist artwork. Search the complete attached view tree instead
+            // of restricting the search to the presenter host or falling back to
+            // the guessed presenter TextView.
             String artistName = presenterTitle.getText().toString().trim();
-            TextView visibleTitle = findVisibleArtistTitle(host, artistName);
-            if (visibleTitle != null) {
-                presenterTitle = visibleTitle;
-                titleField = titleField + " -> visible hierarchy";
+            View rootView = host.getRootView();
+            if (!(rootView instanceof ViewGroup)) {
+                setDiagnosticStatus("Ljcc title search failed: root is not a ViewGroup.");
+                return;
             }
-            setDiagnosticStatus("Ljcc header resolved: title=" + artistName
+            TextView visibleTitle = findVisibleArtistTitle((ViewGroup) rootView, artistName);
+            if (visibleTitle == null) {
+                setDiagnosticStatus("Ljcc title not found in attached view tree: " + artistName
+                        + "; refusing unsafe overlay on presenter field.");
+                return;
+            }
+            presenterTitle = visibleTitle;
+            titleField = titleField + " -> full attached view tree";
+            setDiagnosticStatus("Ljcc visible hero title selected: " + artistName
                     + "; titleField=" + titleField
                     + "; titleBounds=" + presenterTitle.getWidth() + "x" + presenterTitle.getHeight()
                     + "; titleY=" + screenY(presenterTitle)
-                    + "; hostField=" + hostField + "; children=" + host.getChildCount());
+                    + "; titleParent=" + presenterTitle.getParent().getClass().getSimpleName()
+                    + "; presenterHost=" + hostField);
             bindResolvedHeaderViews(presenter, host, presenterTitle, "Ljcc");
         } catch (Throwable error) {
             setDiagnosticStatus("error: Ljcc header " + error.getClass().getSimpleName());
