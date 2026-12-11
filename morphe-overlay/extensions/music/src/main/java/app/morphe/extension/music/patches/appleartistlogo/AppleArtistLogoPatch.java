@@ -939,15 +939,19 @@ public final class AppleArtistLogoPatch {
         return browseId.trim().matches("UC[A-Za-z0-9_-]{22}");
     }
 
-    /** Internal fallback key; never accepted from YTM route callbacks. */
+    /** Internal fallback identity; only used after an exact artist-title match. */
     private static boolean isArtistIdentityKey(String value) {
         return isArtistBrowseId(value)
-                || (value != null && value.trim().matches("NAME:[a-f0-9]+:[0-9]+"));
+                || (value != null && value.trim().matches("NAME:[a-f0-9]+"));
     }
 
+    /**
+     * Stable across leaving and reopening the same artist page. The resolver
+     * still requires an exact, unambiguous Apple artist match before showing a logo.
+     */
     private static String artistNameFallbackKey(String artistName, long generation) {
         String normalized = artistName == null ? "" : artistName.trim().toLowerCase(java.util.Locale.ROOT);
-        return "NAME:" + Integer.toHexString(normalized.hashCode()) + ":" + generation;
+        return "NAME:" + Integer.toHexString(normalized.hashCode());
     }
 
     /** Known cross-service identity for the French electronic duo Justice. */
