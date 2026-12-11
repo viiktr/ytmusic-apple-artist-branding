@@ -39,6 +39,7 @@ import java.util.concurrent.Executors;
 public final class AppleArtistLogoPatch {
     private static final String TAG = "AppleArtistLogo";
     private static final String ENABLED_KEY = "morphe_apple_artist_logos_enabled";
+    private static final String STATUS_KEY = "morphe_apple_artist_logo_status";
     private static final Object LOCK = new Object();
 
     /*
@@ -53,6 +54,14 @@ public final class AppleArtistLogoPatch {
                     onSettingChanged(preferences.getBoolean(ENABLED_KEY, true));
                 }
             };
+
+    private static void setDiagnosticStatus(String status) {
+        try {
+            Setting.preferences.preferences.edit().putString(STATUS_KEY, status).apply();
+        } catch (Throwable error) {
+            Log.w(TAG, "could not update artist-logo status", error);
+        }
+    }
 
     private static boolean isArtistLogosEnabled() {
         try {
@@ -265,6 +274,7 @@ public final class AppleArtistLogoPatch {
     /** Called at the beginning of each YTM route metadata update. */
     public static void clearActiveBrowseId() {
         removeActiveLogo();
+        setDiagnosticStatus("waiting");
         synchronized (LOCK) {
             routeGeneration++;
             activeBrowseId = null;
@@ -305,6 +315,7 @@ public final class AppleArtistLogoPatch {
                     + ", replayBrowse=" + (pendingResponse != null)
                     + ", replayHeader=" + (pendingPresenter != null));
         }
+        setDiagnosticStatus(activeBrowseId == null ? "waiting" : "route");
         // Re-run callbacks outside LOCK now that the route identity is available.
         if (pendingResponse != null) onBrowseResponseBound(pendingResponse);
         if (pendingPresenter != null) onArtistHeaderBound(pendingPresenter);
@@ -338,6 +349,7 @@ public final class AppleArtistLogoPatch {
             catalogueExtractionPending = true;
         }
         Log.i(TAG, "browse response captured; payload=" + response.getClass().getName());
+        setDiagnosticStatus("browse");
 
         // Protobuf traversal is bounded and runs away from YTM's UI callback.
         // Capture the resolved protobuf object in an effectively-final reference for the worker.
@@ -352,6 +364,7 @@ public final class AppleArtistLogoPatch {
                 Log.e(TAG, "artist catalogue extraction failed", error);
             }
             Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
+            setDiagnosticStatus("catalogue");
             if (titles.isEmpty()) {
                 Log.w(TAG, "catalogue extraction produced no track-title candidates; using exact artist-name matching only");
             }
@@ -429,6 +442,7 @@ public final class AppleArtistLogoPatch {
         }
         // Presenter binding normally happens before Android's first layout pass.
         // Capture the real title now; rendering waits for its measured bounds below.
+        setDiagnosticStatus("header");
         Log.i(TAG, "artist header captured; root=" + host.getClass().getName()
                 + ", titleView=" + title.getClass().getName());
 
@@ -657,6 +671,7 @@ public final class AppleArtistLogoPatch {
             header = lastBoundHeader;
             titles = new ArrayList<>(activeCatalogueTitles);
         }
+        setDiagnosticStatus("lookup");
         Log.i(TAG, "resolve started; artist=" + header.artistName
                 + ", catalogueTitles=" + titles.size());
 
@@ -665,16 +680,19 @@ public final class AppleArtistLogoPatch {
                     LOGO_RESOLVER.resolve(header.browseId, header.artistName, titles);
             if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) {
                 Log.w(TAG, "Apple resolver returned no logo; artist=" + header.artistName);
+                setDiagnosticStatus("no_logo");
                 releaseLookup(generation);
                 return;
             }
             Bitmap bitmap = downloadLogo(result.logoUrl);
             if (bitmap == null) {
                 Log.w(TAG, "logo image download/decode failed");
+                setDiagnosticStatus("download_failed");
                 releaseLookup(generation);
                 return;
             }
 
+            setDiagnosticStatus("loaded");
             View host = header.host.get();
             TextView title = header.title.get();
             if (host == null || title == null || !isCurrentBinding(header.browseId,
@@ -709,6 +727,7 @@ public final class AppleArtistLogoPatch {
                 lookupGeneration = -1L;
             }
             Log.i(TAG, "artist logos disabled in Morphe settings");
+            setDiagnosticStatus("disabled");
             return;
         }
 
@@ -776,6 +795,7 @@ public final class AppleArtistLogoPatch {
         // are always comparable and the wordmark replaces the title in place.
         if (hostView == null || !(titleParent instanceof ViewGroup)) {
             Log.w(TAG, "logo placement skipped: title parent is not a ViewGroup");
+            setDiagnosticStatus("layout_error");
             releaseLookup(header.generation);
             return;
         }
@@ -797,6 +817,7 @@ public final class AppleArtistLogoPatch {
                     || title.getWidth() <= 0 || title.getHeight() <= 0
                     || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) {
                 Log.w(TAG, "logo placement skipped: header is no longer ready");
+                setDiagnosticStatus("layout_error");
                 releaseLookup(header.generation);
                 return;
             }
@@ -829,6 +850,7 @@ public final class AppleArtistLogoPatch {
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
             activeLogoParent = new WeakReference<>(overlayHost);
+            setDiagnosticStatus("shown");
         };
         if (title.getWidth() > 0 && title.getHeight() > 0
                 && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) {
