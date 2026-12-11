@@ -63,7 +63,16 @@ final class ArtistCatalogueIntrospector {
         List<NodeResult> children = new ArrayList<>();
         boolean hasVideo = false;
 
-        if (value instanceof Iterable<?>) {
+        if (value instanceof Map<?, ?>) {
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+                NodeResult keyResult = scan(entry.getKey(), depth + 1, state);
+                NodeResult valueResult = scan(entry.getValue(), depth + 1, state);
+                children.add(keyResult);
+                children.add(valueResult);
+                hasVideo |= keyResult.hasVideo || valueResult.hasVideo;
+                if (state.nodes >= MAX_NODES) break;
+            }
+        } else if (value instanceof Iterable<?>) {
             for (Object child : (Iterable<?>) value) {
                 NodeResult result = scan(child, depth + 1, state);
                 children.add(result);
@@ -82,6 +91,7 @@ final class ArtistCatalogueIntrospector {
             else state.wrapperObjects++;
             for (Class<?> type = value.getClass(); type != null && type != Object.class;
                     type = type.getSuperclass()) {
+                if (isFrameworkType(type)) continue;
                 for (Field field : type.getDeclaredFields()) {
                     if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive() || field.isSynthetic()) continue;
                     try {
@@ -147,11 +157,15 @@ final class ArtistCatalogueIntrospector {
      */
     private static boolean isInspectableObject(Class<?> type) {
         if (isGeneratedMessage(type)) return true;
+        return !isFrameworkType(type);
+    }
+
+    private static boolean isFrameworkType(Class<?> type) {
         String name = type.getName();
-        return !(name.startsWith("java.") || name.startsWith("javax.")
+        return name.startsWith("java.") || name.startsWith("javax.")
                 || name.startsWith("android.") || name.startsWith("androidx.")
                 || name.startsWith("kotlin.") || name.startsWith("sun.")
-                || name.startsWith("dalvik.") || name.startsWith("libcore."));
+                || name.startsWith("dalvik.") || name.startsWith("libcore.");
     }
 
     private static String readableString(Object value) {
