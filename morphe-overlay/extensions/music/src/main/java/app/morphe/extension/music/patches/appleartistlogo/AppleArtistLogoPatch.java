@@ -99,6 +99,8 @@ public final class AppleArtistLogoPatch {
     private static WeakReference<ImageView> activeLogoView;
     private static WeakReference<TextView> activeLogoTitle;
     private static WeakReference<ViewGroup> activeLogoParent;
+    private static WeakReference<View> lifecycleHost;
+    private static View.OnAttachStateChangeListener headerAttachListener;
     private static final AppleArtistLogoResolver LOGO_RESOLVER = new AppleArtistLogoResolver();
     private static final ExecutorService LOGO_WORKER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "ytm-apple-artist-logo");
@@ -777,7 +779,51 @@ public final class AppleArtistLogoPatch {
                     new WeakReference<>(title), artistName
             );
         }
+        ensureHeaderAttachListener(host, generation);
         maybeResolveAndRender(generation);
+    }
+
+    /**
+     * YTM can detach and later reuse the same artist header view while navigating
+     * between artist pages. A ViewOverlay is cleared with its host on detach, so
+     * release the lookup gate then resolve/render again when that header reattaches.
+     */
+    private static void ensureHeaderAttachListener(View host, long generation) {
+        synchronized (LOCK) {
+            View previous = lifecycleHost == null ? null : lifecycleHost.get();
+            if (previous == host && headerAttachListener != null) return;
+            if (previous != null && headerAttachListener != null) {
+                previous.removeOnAttachStateChangeListener(headerAttachListener);
+            }
+            lifecycleHost = new WeakReference<>(host);
+            headerAttachListener = new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    if (view != host) return;
+                    view.post(() -> {
+                        if (isCurrentHostForGeneration(host, generation)) {
+                            maybeResolveAndRender(generation);
+                        }
+                    });
+                }
+
+                @Override public void onViewDetachedFromWindow(View view) {
+                    if (view != host) return;
+                    if (isCurrentHostForGeneration(host, generation)) {
+                        removeActiveLogo();
+                        releaseLookup(generation);
+                    }
+                }
+            };
+            host.addOnAttachStateChangeListener(headerAttachListener);
+        }
+    }
+
+    private static boolean isCurrentHostForGeneration(View host, long generation) {
+        synchronized (LOCK) {
+            return generation == routeGeneration && lastBoundHeader != null
+                    && lastBoundHeader.generation == generation
+                    && lastBoundHeader.host.get() == host;
+        }
     }
 
     /** True only for a YouTube artist channel browse ID. */
