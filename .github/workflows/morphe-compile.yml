@@ -44,10 +44,13 @@ jobs:
           set -euo pipefail
           mkdir -p morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo
           mkdir -p morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo
+          mkdir -p morphe/extensions/music/src/main/java/app/morphe/extension/music/settings/preference
           cp branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/*.kt \
              morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/
           cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
              morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
+          cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/settings/preference/AppleArtistLogoStatusPreference.java \
+             morphe/extensions/music/src/main/java/app/morphe/extension/music/settings/preference/
           # Register a persistent setting and place its switch inside Morphe's existing Appearance page.
           python3 - <<'PY'
           from pathlib import Path
