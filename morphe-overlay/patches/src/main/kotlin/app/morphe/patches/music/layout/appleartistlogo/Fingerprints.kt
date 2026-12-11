@@ -99,13 +99,15 @@ internal object ArtistHeaderPresenterConstructorFingerprint : Fingerprint(
 )
 
 /**
- * The artist immersive-header presenter binds the Lanxw model here.
+ * Ljcc.il(Object) casts the model to Lanwe and delegates to the concrete
+ * Ljcn.i(Ladrb;Lanwe;)V binder. Hook that concrete binder, not the unused
+ * synthetic/bridge-shaped il overload.
  */
 internal object ArtistHeaderBindFingerprint : Fingerprint(
     definingClass = "Ljcn;",
-    name = "il",
+    name = "i",
     returnType = "V",
-    parameters = listOf("Ladrb;", "Ljava/lang/Object;")
+    parameters = listOf("Ladrb;", "Llanwe;")
 )
 
 /**
