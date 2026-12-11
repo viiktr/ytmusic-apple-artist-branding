@@ -165,6 +165,18 @@ public final class AppleArtistLogoPatch {
     }
 
     /** Logs each Ljbq instance and its constructor switch key. */
+    public static void safeTraceFactoryRegistration(Class<?> modelClass, Object factory) {
+        try {
+            Object key = factory == null ? null : readObjectField(factory, "$cid");
+            Log.w(TAG, "DIAG callback=factory-registration model="
+                    + (modelClass == null ? "null" : modelClass.getName())
+                    + " factory=" + (factory == null ? "null" : factory.getClass().getName())
+                    + " cid=" + key);
+        } catch (Throwable error) {
+            Log.e(TAG, "factory registration trace failed", error);
+        }
+    }
+
     public static void safeTraceArtistFactoryConstructed(Object factory) {
         try {
             Object key = factory == null ? null : readObjectField(factory, "$cid");
