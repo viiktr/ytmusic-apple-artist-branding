@@ -734,6 +734,17 @@ public final class AppleArtistLogoPatch {
         final long generation;
         final Object queuedResponse;
         String artistName = title.getText().toString().trim();
+        // Prefer the independently verified Justice cross-service identity even
+        // when YTM has already published a different or recommendation-derived UC ID.
+        if ("justice".equalsIgnoreCase(artistName)) {
+            String verifiedJusticeId = knownArtistBrowseId(artistName, routeGeneration);
+            String currentId;
+            synchronized (LOCK) { currentId = activeBrowseId; }
+            if (!verifiedJusticeId.equals(currentId)) {
+                Log.i(TAG, "overriding unverified route identity with verified Justice channel ID");
+                setActiveBrowseId(verifiedJusticeId);
+            }
+        }
         synchronized (LOCK) {
             browseId = activeBrowseId;
             generation = routeGeneration;
