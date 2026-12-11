@@ -988,33 +988,29 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // Convert both views from screen coordinates into the overlay host's
-            // coordinate space. This is the previously visible renderer path and
-            // also handles translated/scrolled ancestor containers.
-            // Use the title's actual globally visible rectangle. Unlike raw layout
-            // width/height, this accounts for translated/scrolled ancestors and clipping.
-            Rect titleVisibleBounds = new Rect();
-            int[] hostLocation = new int[2];
-            overlayHost.getLocationOnScreen(hostLocation);
-            if (!title.getGlobalVisibleRect(titleVisibleBounds)
-                    || titleVisibleBounds.width() <= 0 || titleVisibleBounds.height() <= 0) {
-                Log.w(TAG, "logo discarded: selected hero title has no global visible bounds");
-                setDiagnosticStatus("Image loaded, but selected hero title is not globally visible.");
+            // ViewGroupOverlay uses the host's local coordinate space. Map the
+            // selected title's own drawing rect through the actual descendant view
+            // hierarchy (including ancestor matrices/transforms), rather than
+            // subtracting screen positions. Screen-coordinate subtraction is wrong
+            // when the immersive header or an ancestor is scaled/transformed.
+            Rect titleBounds = new Rect(0, 0, title.getWidth(), title.getHeight());
+            overlayHost.offsetDescendantRectToMyCoords(title, titleBounds);
+            Rect hostBounds = new Rect(0, 0, overlayHost.getWidth(), overlayHost.getHeight());
+            if (!titleBounds.intersect(hostBounds)
+                    || titleBounds.width() <= 0 || titleBounds.height() <= 0) {
+                Log.w(TAG, "logo discarded: selected hero title has no bounds inside overlay host");
+                setDiagnosticStatus("Image loaded, but selected hero title is outside the overlay host.");
                 releaseLookup(header.generation);
                 return;
             }
-            int left = titleVisibleBounds.left - hostLocation[0];
-            int top = titleVisibleBounds.top - hostLocation[1];
-            int right = titleVisibleBounds.right - hostLocation[0];
-            int bottom = titleVisibleBounds.bottom - hostLocation[1];
+            int left = titleBounds.left;
+            int top = titleBounds.top;
+            int right = titleBounds.right;
+            int bottom = titleBounds.bottom;
             Log.w(TAG, "DIAG logo-bounds artist=" + header.artistName
                     + " title=" + title.getClass().getName()
-                    + " global=" + titleVisibleBounds.flattenToString()
-                    + " hostScreen=" + hostLocation[0] + "," + hostLocation[1]
-                    + " overlay=" + left + "," + top + "," + right + "," + bottom);
-
-            if (right <= 0 || bottom <= 0 || left >= overlayHost.getWidth()
-                    || top >= overlayHost.getHeight()) {
+                    + " local=" + titleBounds.flattenToString()
+                    + " host=" + overlayHost.getWidth() + "x" + overlayHost.getHeight());
                 Log.w(TAG, "logo discarded: title is outside the hero overlay host");
                 setDiagnosticStatus("Image loaded, but title bounds are outside the overlay host.");
                 releaseLookup(header.generation);
