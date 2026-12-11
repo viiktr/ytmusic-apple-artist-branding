@@ -718,18 +718,51 @@ public final class AppleArtistLogoPatch {
 
         final String browseId;
         final long generation;
+        final Object queuedResponse;
+        String artistName = title.getText().toString().trim();
         synchronized (LOCK) {
             browseId = activeBrowseId;
             generation = routeGeneration;
             if (browseId == null) {
                 if ("Ljcc".equals(source)) pendingAlternateArtistPresenter = new WeakReference<>(presenter);
                 else pendingArtistPresenter = new WeakReference<>(presenter);
-                setDiagnosticStatus(source + " header queued: waiting for route ID.");
-                return;
+                queuedResponse = pendingBrowseResponse == null ? null : pendingBrowseResponse.get();
+            } else {
+                queuedResponse = null;
             }
         }
+        if (browseId == null) {
+            setDiagnosticStatus(source + " header queued: resolving channel ID against exact artist title.");
+            if (queuedResponse != null) {
+                final String queuedArtistName = artistName;
+                final Object responseForIdentity = queuedResponse;
+                CATALOGUE_WORKER.execute(() -> runWorkerSafely(() -> {
+                    ArtistBrowseIdIntrospector.Result identity =
+                            ArtistBrowseIdIntrospector.extract(responseForIdentity, queuedArtistName);
+                    synchronized (LOCK) {
+                        if (generation != routeGeneration || activeBrowseId != null
+                                || pendingBrowseResponse == null
+                                || pendingBrowseResponse.get() != responseForIdentity) return;
+                    }
+                    if (identity.browseId != null) {
+                        Log.i(TAG, "artist-scoped channel identity recovered; artist="
+                                + queuedArtistName + "; scopedCandidates=" + identity.artistScopedCount
+                                + "; nodes=" + identity.nodesScanned);
+                        setProgress(ARTIST_ID_KEY, "Detected from artist-title subtree: " + identity.browseId);
+                        setDiagnosticStatus("Artist channel ID recovered from the matching title/navigation subtree.");
+                        setActiveBrowseId(identity.browseId);
+                    } else {
+                        setProgress(ARTIST_ID_KEY, "No unique ID beside artist title; scoped="
+                                + identity.artistScopedCount + "; candidates=" + identity.canonicalUrlCount);
+                        setDiagnosticStatus("Artist-title identity scan found no unique channel ID for "
+                                + queuedArtistName + ".");
+                    }
+                }));
+            }
+            return;
+        }
 
-        String artistName = title.getText().toString().trim();
+
         Log.i(TAG, source + " artist header captured; root=" + host.getClass().getName()
                 + ", titleView=" + title.getClass().getName());
         setProgress(ARTIST_KEY, artistName);
