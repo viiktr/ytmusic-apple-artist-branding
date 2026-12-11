@@ -260,6 +260,27 @@ val appleArtistLogoPatch = patch(
             }
         }
 
+
+        // Diagnostic-only hook for the alternate artist header presenter (Ljcc).
+        // Its fields differ from Ljcn and are inspected dynamically at runtime.
+        ArtistHeaderAlternateBindFingerprint.method.apply {
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+            check(returnIndices.isNotEmpty()) {
+                "Alternate artist header presenter has no RETURN_VOID exit to hook"
+            }
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeTraceAlternateHeaderBound(Ljava/lang/Object;)V"
+                )
+            }
+        }
+
         ArtistHeaderBindFingerprint.method.apply {
             // Trace entry separately from the post-bind callback. If entry appears without
             // the bound callback, the method is entered but its exit path differs.
