@@ -10,6 +10,8 @@ import android.graphics.BitmapFactory;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -1417,8 +1419,9 @@ public final class AppleArtistLogoPatch {
             if (image != null && parent != null) parent.getOverlay().remove(image);
             if (title != null) title.setVisibility(View.VISIBLE);
         };
-        if (parent != null) parent.post(cleanup);
-        else if (title != null) title.post(cleanup);
+        // A detached ViewGroup may reject post(), leaving its overlay image
+        // attached to a reused hero container. Always run cleanup on main thread.
+        new Handler(Looper.getMainLooper()).post(cleanup);
     }
 
     private static final class BoundHeader {
