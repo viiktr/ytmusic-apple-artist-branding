@@ -181,11 +181,11 @@ public final class AppleArtistLogoResolver {
             // Treat it as transient so callers can retry instead of caching no-logo.
             return null;
         }
-        JSONObject header = findArtistHeader(root);
-        if (header == null) return null;
-
-        JSONObject logo = nestedDictionary(header.optJSONObject("artistLogo"));
-        if (logo == null) return null;
+        JSONObject logo = findArtistLogo(root, 0);
+        if (logo == null) {
+            Log.w(TAG, "Apple page JSON contains no usable artistLogo URL/dimensions");
+            return null;
+        }
         String template = logo.optString("url");
         int width = logo.optInt("width");
         int height = logo.optInt("height");
@@ -198,27 +198,56 @@ public final class AppleArtistLogoResolver {
         return new Result(String.valueOf(id), page, image, (float) width / height);
     }
 
-    private JSONObject findArtistHeader(Object node) {
+    /**
+     * Apple has served artistLogo in more than one serialized shape. Search
+     * only inside artistLogo nodes and accept either a direct payload or the
+     * older { dictionary: { url, width, height } } wrapper.
+     */
+    private JSONObject findArtistLogo(Object node, int depth) {
+        if (node == null || depth > 40) return null;
         if (node instanceof JSONObject) {
             JSONObject object = (JSONObject) node;
-            if (object.has("artistLogo")) return object;
+            JSONObject artistLogo = object.optJSONObject("artistLogo");
+            if (artistLogo != null) {
+                JSONObject payload = findLogoPayload(artistLogo, 0);
+                if (payload != null) return payload;
+            }
             JSONArray names = object.names();
             if (names != null) for (int i = 0; i < names.length(); i++) {
-                JSONObject found = findArtistHeader(object.opt(names.optString(i)));
+                JSONObject found = findArtistLogo(object.opt(names.optString(i)), depth + 1);
                 if (found != null) return found;
             }
         } else if (node instanceof JSONArray) {
             JSONArray array = (JSONArray) node;
             for (int i = 0; i < array.length(); i++) {
-                JSONObject found = findArtistHeader(array.opt(i));
+                JSONObject found = findArtistLogo(array.opt(i), depth + 1);
                 if (found != null) return found;
             }
         }
         return null;
     }
 
-    private JSONObject nestedDictionary(JSONObject object) {
-        return object == null ? null : object.optJSONObject("dictionary");
+    private JSONObject findLogoPayload(Object node, int depth) {
+        if (node == null || depth > 12) return null;
+        if (node instanceof JSONObject) {
+            JSONObject object = (JSONObject) node;
+            if (object.optString("url").startsWith("http")
+                    && object.optInt("width") > 0 && object.optInt("height") > 0) {
+                return object;
+            }
+            JSONArray names = object.names();
+            if (names != null) for (int i = 0; i < names.length(); i++) {
+                JSONObject found = findLogoPayload(object.opt(names.optString(i)), depth + 1);
+                if (found != null) return found;
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray array = (JSONArray) node;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject found = findLogoPayload(array.opt(i), depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private String get(String address) throws Exception {
