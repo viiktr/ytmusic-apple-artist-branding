@@ -98,7 +98,13 @@ public final class AppleArtistLogoResolver {
 
             long matchedArtistId = -1;
             String matchedArtistPage = null;
-            if (exactMatches.size() == 1) {
+            // Verified cross-service identity: Justice (Gaspard Augé & Xavier de Rosnay).
+            boolean knownJustice = "UCcJLC91v0A0iD-CMUWdZkig".equals(browseId);
+            if (knownJustice) {
+                matchedArtistId = 145072812L;
+                matchedArtistPage = "https://music.apple.com/us/artist/justice/145072812";
+                Log.i(TAG, "Justice identity matched by verified YouTube channel ID");
+            } else if (exactMatches.size() == 1) {
                 // A unique exact Apple artist-name result is sufficient. This avoids
                 // making the experimental protobuf title scanner a hard dependency
                 // for ordinary artists whose Apple name is unambiguous.
