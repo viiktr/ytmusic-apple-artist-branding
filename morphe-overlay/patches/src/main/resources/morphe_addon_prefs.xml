@@ -6,13 +6,11 @@
             android:defaultValue="true"
             android:title="Apple Music artist logos"
             android:summary="Replace artist names with Apple Music wordmarks." />
-        <ListPreference
+        <EditTextPreference
             android:key="morphe_apple_artist_logo_status"
-            android:title="Artist logo diagnostic"
             android:defaultValue="waiting"
-            android:entries="@array/apple_artist_logo_status_entries"
-            android:entryValues="@array/apple_artist_logo_status_values"
-            android:summary="%s"
+            android:title="Artist logo diagnostic"
+            android:summary="Current stage: %s"
             android:enabled="false"
             android:selectable="false" />
     </screen>
