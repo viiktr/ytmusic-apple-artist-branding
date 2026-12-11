@@ -7,6 +7,7 @@ package app.morphe.extension.music.patches.appleartistlogo;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.util.Log;
 import android.view.View;
@@ -337,30 +338,25 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // The Ljcc presenter field is not necessarily the large hero title:
-            // in YTM 9.47.53 it can point at a compact duplicate positioned over
-            // the artist artwork. Search the complete attached view tree instead
-            // of restricting the search to the presenter host or falling back to
-            // the guessed presenter TextView.
+            // Prefer the lowest visible exact-name match in the attached tree:
+            // the compact duplicate can sit over the artwork, while the hero title
+            // is normally lower in the header. Fall back to the presenter subtree
+            // and finally to the original presenter field so a lookup is not lost.
             String artistName = presenterTitle.getText().toString().trim();
             View rootView = host.getRootView();
-            if (!(rootView instanceof ViewGroup)) {
-                setDiagnosticStatus("Ljcc title search failed: root is not a ViewGroup.");
-                return;
+            TextView visibleTitle = rootView instanceof ViewGroup
+                    ? findVisibleArtistTitle((ViewGroup) rootView, artistName) : null;
+            if (visibleTitle == null) visibleTitle = findVisibleArtistTitle(host, artistName);
+            if (visibleTitle != null) {
+                presenterTitle = visibleTitle;
+                titleField = titleField + " -> visible title search";
+            } else {
+                titleField = titleField + " -> presenter fallback";
             }
-            TextView visibleTitle = findVisibleArtistTitle((ViewGroup) rootView, artistName);
-            if (visibleTitle == null) {
-                setDiagnosticStatus("Ljcc title not found in attached view tree: " + artistName
-                        + "; refusing unsafe overlay on presenter field.");
-                return;
-            }
-            presenterTitle = visibleTitle;
-            titleField = titleField + " -> full attached view tree";
-            setDiagnosticStatus("Ljcc visible hero title selected: " + artistName
+            setDiagnosticStatus("Ljcc title selected: " + artistName
                     + "; titleField=" + titleField
                     + "; titleBounds=" + presenterTitle.getWidth() + "x" + presenterTitle.getHeight()
                     + "; titleY=" + screenY(presenterTitle)
-                    + "; titleParent=" + presenterTitle.getParent().getClass().getSimpleName()
                     + "; presenterHost=" + hostField);
             bindResolvedHeaderViews(presenter, host, presenterTitle, "Ljcc");
         } catch (Throwable error) {
@@ -375,16 +371,21 @@ public final class AppleArtistLogoPatch {
     }
 
     private static TextView findVisibleArtistTitleInView(View view, String artistName, TextView best) {
-        if (view == null) return best;
+        if (view == null || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return best;
         if (view instanceof TextView) {
             TextView candidate = (TextView) view;
             CharSequence value = candidate.getText();
+            Rect visibleBounds = new Rect();
             if (value != null && artistName.equals(value.toString().trim())
-                    && candidate.getVisibility() == View.VISIBLE
-                    && candidate.getAlpha() > 0f
                     && candidate.getWidth() > 0 && candidate.getHeight() > 0
-                    && (best == null || candidate.getTextSize() > best.getTextSize())) {
-                best = candidate;
+                    && candidate.getGlobalVisibleRect(visibleBounds)) {
+                if (best == null) {
+                    best = candidate;
+                } else {
+                    Rect bestBounds = new Rect();
+                    best.getGlobalVisibleRect(bestBounds);
+                    if (visibleBounds.top > bestBounds.top) best = candidate;
+                }
             }
         }
         if (view instanceof ViewGroup) {
@@ -963,14 +964,15 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // The overlay is attached to the title's immediate parent. Use the
-            // title's own layout coordinates in that parent rather than converting
-            // through screen coordinates; account for parent scrolling and the
-            // title's translation so the logo follows the actual title position.
-            int left = Math.round(title.getLeft() + title.getTranslationX()
-                    - overlayHost.getScrollX());
-            int top = Math.round(title.getTop() + title.getTranslationY()
-                    - overlayHost.getScrollY());
+            // Convert both views from screen coordinates into the overlay host's
+            // coordinate space. This is the previously visible renderer path and
+            // also handles translated/scrolled ancestor containers.
+            int[] hostLocation = new int[2];
+            int[] titleLocation = new int[2];
+            overlayHost.getLocationOnScreen(hostLocation);
+            title.getLocationOnScreen(titleLocation);
+            int left = titleLocation[0] - hostLocation[0];
+            int top = titleLocation[1] - hostLocation[1];
             int right = left + title.getWidth();
             int bottom = top + title.getHeight();
 
