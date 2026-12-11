@@ -550,36 +550,73 @@ public final class AppleArtistLogoPatch {
         if (responseWrapper == null) return;
         Object response = readObjectField(responseWrapper, "a");
         if (response == null) response = responseWrapper;
+
         final String browseId;
         final long generation;
-        final long sequence;
         synchronized (LOCK) {
             if (activeBrowseId == null) {
+                // The page-event route is often only FEmusic_library_landing.
+                // Keep the response and inspect its canonical URL for the actual
+                // artist channel ID; do not mistake related-artist UC IDs for it.
                 pendingBrowseResponse = new WeakReference<>(responseWrapper);
-                Log.w(TAG, "browse response queued: route ID not published yet");
+                generation = routeGeneration;
+                Log.w(TAG, "browse response queued for canonical artist identity scan; payload="
+                        + response.getClass().getName());
+                CATALOGUE_WORKER.execute(() -> runWorkerSafely(() -> {
+                    ArtistBrowseIdIntrospector.Result identity =
+                            ArtistBrowseIdIntrospector.extract(response);
+                    boolean stillCurrent;
+                    synchronized (LOCK) {
+                        stillCurrent = generation == routeGeneration
+                                && activeBrowseId == null
+                                && pendingBrowseResponse != null
+                                && pendingBrowseResponse.get() == responseWrapper;
+                    }
+                    if (!stillCurrent) return;
+
+                    if (identity.browseId != null) {
+                        Log.i(TAG, "canonical artist identity found; nodes="
+                                + identity.nodesScanned + ", canonicalURLs="
+                                + identity.canonicalUrlCount);
+                        setProgress(ARTIST_ID_KEY, "Detected from canonical artist URL: "
+                                + identity.browseId);
+                        setDiagnosticStatus("Artist ID recovered from browse response canonical URL.");
+                        synchronized (LOCK) {
+                            if (generation != routeGeneration || activeBrowseId != null) return;
+                            // Ensure setActiveBrowseId replays this exact root response.
+                            pendingBrowseResponse = new WeakReference<>(responseWrapper);
+                        }
+                        setActiveBrowseId(identity.browseId);
+                    } else {
+                        setProgress(ARTIST_ID_KEY, "Awaiting canonical artist URL; matches="
+                                + identity.canonicalUrlCount);
+                        setDiagnosticStatus("Browse response identity scan found no unique canonical /channel/UC URL; "
+                                + "matches=" + identity.canonicalUrlCount
+                                + "; nodes=" + identity.nodesScanned);
+                    }
+                }));
                 return;
             }
             browseId = activeBrowseId;
             generation = routeGeneration;
-            sequence = ++responseSequence;
             activeBrowseResponse = new WeakReference<>(response);
             responseBrowseId = browseId;
             responseGeneration = generation;
+            responseSequence++;
             activeCatalogueTitles = Collections.emptyList();
             catalogueExtractionPending = true;
         }
+        final long sequence;
+        synchronized (LOCK) { sequence = responseSequence; }
         Log.i(TAG, "browse response captured; payload=" + response.getClass().getName());
 
         // Protobuf traversal is bounded and runs away from YTM's UI callback.
-        // Capture the resolved protobuf object in an effectively-final reference for the worker.
         final Object capturedResponse = response;
         CATALOGUE_WORKER.execute(() -> runWorkerSafely(() -> {
             List<String> titles = Collections.emptyList();
             try {
                 titles = ArtistCatalogueIntrospector.extract(capturedResponse);
             } catch (Throwable error) {
-                // Extraction failure should fall back to exact-name matching, not leave
-                // the route permanently waiting for catalogue evidence.
                 Log.e(TAG, "artist catalogue extraction failed", error);
             }
             Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
@@ -743,7 +780,7 @@ public final class AppleArtistLogoPatch {
     private static boolean isArtistBrowseId(String browseId) {
         if (browseId == null) return false;
         String value = browseId.trim();
-        return value.length() > 2 && value.startsWith("UC");
+        return value.matches("UC[A-Za-z0-9_-]{22}");
     }
 
     private static Object readObjectField(Object instance, String fieldName) {
