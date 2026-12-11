@@ -126,27 +126,26 @@ public final class AppleArtistLogoResolver {
                 matchedArtistId = 432942256L;
                 matchedArtistPage = "https://music.apple.com/us/artist/charli-xcx/432942256";
                 Log.i(TAG, "Charli XCX identity matched by verified Apple artist ID");
-            } else if (exactMatches.size() == 1) {
-                // A unique exact Apple artist-name result is sufficient. This avoids
-                // making the experimental protobuf title scanner a hard dependency
-                // for ordinary artists whose Apple name is unambiguous.
-                JSONObject candidate = exactMatches.get(0);
-                matchedArtistId = candidate.optLong("artistId", -1);
-                matchedArtistPage = candidate.optString("artistLinkUrl");
-                Log.i(TAG, "Apple artist identity accepted by unique exact name");
-            } else if (exactMatches.size() > 1 && !catalogueTitles.isEmpty()) {
-                // Same-name artists remain ambiguous without independent catalogue
-                // evidence. Only accept one candidate with a title overlap.
+            } else {
+                // BitChord's identity rule: a matching name is not enough.
+                // Test every same-named Apple candidate against this YouTube
+                // artist's own catalogue, then take the first proven match.
+                // With no catalogue evidence, do not borrow an unrelated logo.
+                if (catalogueTitles.isEmpty()) {
+                    lastDiagnostic = "No YouTube catalogue titles available; Apple identity cannot be verified";
+                    Log.w(TAG, lastDiagnostic);
+                    return null;
+                }
                 for (JSONObject candidate : exactMatches) {
                     long id = candidate.optLong("artistId", -1);
-                    if (!sharesCatalogueTitle(id, catalogueTitles)) continue;
-                    if (matchedArtistId != -1 && matchedArtistId != id) {
-                        lastDiagnostic = "Ambiguous Apple artist matches; catalogue evidence matched more than one candidate";
-                        Log.w(TAG, lastDiagnostic);
-                        return null;
+                    if (!sharesCatalogueTitle(id, catalogueTitles)) {
+                        Log.i(TAG, "Apple candidate " + id + " rejected: no catalogue overlap");
+                        continue;
                     }
                     matchedArtistId = id;
                     matchedArtistPage = candidate.optString("artistLinkUrl");
+                    Log.i(TAG, "Apple artist identity verified by catalogue overlap; ID " + id);
+                    break;
                 }
             }
 
