@@ -247,7 +247,7 @@ public final class AppleArtistLogoPatch {
     public static void safeTraceArtistPresenterConstructed(Object presenter) {
         try {
             View host = presenter == null ? null : readViewField(presenter, "f");
-            TextView title = presenter == null ? null : readTextViewField(presenter, "N");
+            TextView title = presenter == null ? null : readTextViewField(presenter, "G");
             Log.w(TAG, "DIAG callback=artist-presenter-constructed class="
                     + (presenter == null ? "null" : presenter.getClass().getName())
                     + " host=" + (host != null) + " title=" + (title != null));
@@ -425,7 +425,7 @@ public final class AppleArtistLogoPatch {
         Log.w(TAG, "DIAG callback=artist-header presenter="
                 + (presenter == null ? "null" : presenter.getClass().getName()));
         setDiagnosticStatus("Ljcn artist-header callback received.");
-        try { onArtistHeaderBound(presenter, "N"); } catch (Throwable error) { Log.e(TAG, "artist-header callback failed", error); }
+        try { onArtistHeaderBound(presenter, "G"); } catch (Throwable error) { Log.e(TAG, "artist-header callback failed", error); }
     }
 
 
@@ -566,7 +566,7 @@ public final class AppleArtistLogoPatch {
      * Reflection is intentionally defensive because YTM obfuscates its fields.
      */
     public static void onArtistHeaderBound(Object presenter) {
-        onArtistHeaderBound(presenter, "N");
+        onArtistHeaderBound(presenter, "G");
     }
 
     private static void onArtistHeaderBound(Object presenter, String titleField) {
@@ -574,7 +574,7 @@ public final class AppleArtistLogoPatch {
         View host = readViewField(presenter, "f");
         TextView presenterTitle = readTextViewField(presenter, titleField);
 
-        // Ljcn.N is the title view identified in the target APK presenter field table. Do not
+        // Ljcn.G is the title view identified in the target APK presenter field table. Do not
         // replace it with a heuristic match from the host hierarchy: that host
         // contains multiple text views and can include title-like labels layered
         // over the hero artwork. A duplicate match is not proof of title identity.
