@@ -75,7 +75,7 @@ final class ArtistCatalogueIntrospector {
             }
         } else if (isGeneratedMessage(value.getClass())) {
             state.generatedMessages++;
-            for (Class<?> type = value.getClass(); type != null && isGeneratedLayer(type);
+            for (Class<?> type = value.getClass(); type != null && type != Object.class;
                     type = type.getSuperclass()) {
                 for (Field field : type.getDeclaredFields()) {
                     if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
@@ -132,11 +132,7 @@ final class ArtistCatalogueIntrospector {
         return false;
     }
 
-    private static boolean isGeneratedLayer(Class<?> type) {
-        String name = type.getName();
-        return name.startsWith("com.google.protobuf.")
-                || isGeneratedMessage(type) || type.getName().matches("[a-zA-Z_$][a-zA-Z0-9_$]*");
-    }
+
 
     private static boolean isPlausibleTrackTitle(String value) {
         String text = value.trim();
