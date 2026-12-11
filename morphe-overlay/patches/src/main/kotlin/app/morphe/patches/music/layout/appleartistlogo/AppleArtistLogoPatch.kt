@@ -154,6 +154,26 @@ val appleArtistLogoPatch = patch(
             }
         }
 
+        // Trace every Ljbq instance as it is created. This captures the actual
+        // switch key even if Ljax registration is not observed at runtime.
+        ArtistHeaderFactoryConstructorFingerprint.method.apply {
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+            check(returnIndices.isNotEmpty()) {
+                "Artist header factory constructor has no RETURN_VOID exit to hook"
+            }
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeTraceArtistFactoryConstructed(Ljava/lang/Object;)V"
+                )
+            }
+        }
+
         // Trace both entry and each normal return of the exact factory registered for Lanxw.
         // The return trace reveals whether the factory selected Ljcn or another presenter.
         ArtistHeaderFactoryFingerprint.method.apply {
