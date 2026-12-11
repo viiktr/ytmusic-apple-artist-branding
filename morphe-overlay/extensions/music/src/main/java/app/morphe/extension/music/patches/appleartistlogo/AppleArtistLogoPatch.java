@@ -1135,26 +1135,38 @@ public final class AppleArtistLogoPatch {
      * Anchor the wordmark to the largest visible hero ImageView and add it to
      * that host's overlay, below the text/action region.
      */
-    private static Rect findHeroImageBounds(ViewGroup host) {
+    private static final class HeroImageAnchor {
+        final ViewGroup overlayHost;
+        final Rect bounds;
+
+        HeroImageAnchor(ViewGroup overlayHost, Rect bounds) {
+            this.overlayHost = overlayHost;
+            this.bounds = bounds;
+        }
+    }
+
+    /**
+     * Find the largest visible hero artwork and use its immediate ViewGroup
+     * parent as the overlay host. The wordmark and artwork therefore share
+     * the same scrolling/collapsing coordinate space.
+     */
+    private static HeroImageAnchor findHeroImageAnchor(ViewGroup host) {
         ArrayList<View> pending = new ArrayList<>();
         pending.add(host);
-        Rect best = null;
+        View bestImage = null;
         long bestArea = 0L;
         for (int index = 0; index < pending.size() && index < 600; index++) {
             View view = pending.get(index);
             if (view instanceof ImageView && view != host
                     && view.getVisibility() == View.VISIBLE && view.getAlpha() > 0.01f
-                    && view.getWidth() > 0 && view.getHeight() > 0) {
+                    && view.getWidth() > 0 && view.getHeight() > 0
+                    && view.getParent() instanceof ViewGroup) {
                 Rect visible = new Rect();
                 if (view.getGlobalVisibleRect(visible) && visible.width() > 0 && visible.height() > 0) {
-                    Rect local = new Rect(0, 0, view.getWidth(), view.getHeight());
-                    host.offsetDescendantRectToMyCoords(view, local);
-                    if (local.intersect(0, 0, host.getWidth(), host.getHeight())) {
-                        long area = (long) local.width() * (long) local.height();
-                        if (area > bestArea) {
-                            best = local;
-                            bestArea = area;
-                        }
+                    long area = (long) visible.width() * (long) visible.height();
+                    if (area > bestArea) {
+                        bestImage = view;
+                        bestArea = area;
                     }
                 }
             }
@@ -1165,13 +1177,20 @@ public final class AppleArtistLogoPatch {
                 }
             }
         }
-        // The header_info_container itself is still a safe overlay host if a
-        // future YTM build moves the hero image into a non-ImageView drawable.
-        if (best == null || best.width() < host.getWidth() / 3
-                || best.height() < host.getHeight() / 4) {
-            return new Rect(0, 0, host.getWidth(), host.getHeight());
+
+        if (bestImage != null && bestImage.getParent() instanceof ViewGroup) {
+            ViewGroup imageParent = (ViewGroup) bestImage.getParent();
+            Rect bounds = new Rect(0, 0, bestImage.getWidth(), bestImage.getHeight());
+            imageParent.offsetDescendantRectToMyCoords(bestImage, bounds);
+            if (bounds.intersect(0, 0, imageParent.getWidth(), imageParent.getHeight())
+                    && bounds.width() > imageParent.getWidth() / 3
+                    && bounds.height() > imageParent.getHeight() / 4) {
+                return new HeroImageAnchor(imageParent, bounds);
+            }
         }
-        return best;
+
+        // Fallback only when the hero artwork is not exposed as an ImageView.
+        return new HeroImageAnchor(host, new Rect(0, 0, host.getWidth(), host.getHeight()));
     }
 
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
@@ -1203,7 +1222,9 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            Rect hero = findHeroImageBounds(heroHost);
+            HeroImageAnchor anchor = findHeroImageAnchor(heroHost);
+            ViewGroup overlayHost = anchor.overlayHost;
+            Rect hero = anchor.bounds;
             float heroWidth = hero.width();
             float heroHeight = hero.height();
             float bitmapRatio = (float) bitmap.getWidth() / (float) bitmap.getHeight();
@@ -1219,14 +1240,14 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // Center the wordmark horizontally within the hero image and move
-            // it slightly lower than the previous left-aligned placement.
+            // Keep the earlier vertical position: the lower adjustment covered
+            // the listening statistics on some artist headers.
             int left = Math.round(hero.left + (heroWidth - logoWidth) / 2f);
-            int bottom = Math.round(hero.bottom - heroHeight * 0.035f);
+            int bottom = Math.round(hero.bottom - heroHeight * 0.10f);
             int right = Math.round(left + logoWidth);
             int top = Math.round(bottom - logoHeight);
             image.layout(left, top, right, bottom);
-            heroHost.getOverlay().add(image);
+            overlayHost.getOverlay().add(image);
 
             // The presenter field can be a stale/secondary title TextView.
             // Hide the actual visible artist-name TextView found inside this
@@ -1237,12 +1258,13 @@ public final class AppleArtistLogoPatch {
 
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(visibleArtistTitle);
-            activeLogoParent = new WeakReference<>(heroHost);
+            activeLogoParent = new WeakReference<>(overlayHost);
             setProgress(DISPLAY_KEY, "Displayed in hero-image overlay");
-            setDiagnosticStatus("Displayed Apple artist logo in hero overlay: " + header.artistName
+            setDiagnosticStatus("Displayed Apple artist logo in artwork-parent overlay: " + header.artistName
                     + "; heroBounds=" + hero + "; logoBounds=" + left + "," + top + ","
                     + (right - left) + "x" + (bottom - top));
-            Log.w(TAG, "DIAG hero-image-overlay artist=" + header.artistName
+            Log.w(TAG, "DIAG artwork-parent-overlay artist=" + header.artistName
+                    + " overlayHost=" + overlayHost.getClass().getName()
                     + " heroBounds=" + hero + " logoBounds=" + left + "," + top
                     + "," + (right - left) + "x" + (bottom - top));
         };
