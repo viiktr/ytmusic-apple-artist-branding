@@ -1186,16 +1186,24 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            int left = Math.round(hero.left + heroWidth * 0.06f);
-            int bottom = Math.round(hero.bottom - heroHeight * 0.10f);
+            // Center the wordmark horizontally within the hero image and move
+            // it slightly lower than the previous left-aligned placement.
+            int left = Math.round(hero.left + (heroWidth - logoWidth) / 2f);
+            int bottom = Math.round(hero.bottom - heroHeight * 0.035f);
             int right = Math.round(left + logoWidth);
             int top = Math.round(bottom - logoHeight);
             image.layout(left, top, right, bottom);
             heroHost.getOverlay().add(image);
-            title.setVisibility(View.INVISIBLE);
+
+            // The presenter field can be a stale/secondary title TextView.
+            // Hide the actual visible artist-name TextView found inside this
+            // hero host, falling back to the presenter field only if needed.
+            TextView visibleArtistTitle = findVisibleTitle(heroHost, header.artistName);
+            if (visibleArtistTitle == null) visibleArtistTitle = title;
+            visibleArtistTitle.setVisibility(View.INVISIBLE);
 
             activeLogoView = new WeakReference<>(image);
-            activeLogoTitle = new WeakReference<>(title);
+            activeLogoTitle = new WeakReference<>(visibleArtistTitle);
             activeLogoParent = new WeakReference<>(heroHost);
             setProgress(DISPLAY_KEY, "Displayed in hero-image overlay");
             setDiagnosticStatus("Displayed Apple artist logo in hero overlay: " + header.artistName
