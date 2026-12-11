@@ -85,6 +85,8 @@ public final class AppleArtistLogoPatch {
     private static WeakReference<Object> pendingBrowseResponse;
     private static WeakReference<Object> pendingArtistPresenter;
     private static List<String> activeCatalogueTitles = Collections.emptyList();
+    // Prevent an early presenter bind from resolving before track-title evidence arrives.
+    private static boolean catalogueExtractionPending;
     private static long lookupGeneration = -1L;
     private static WeakReference<ImageView> activeLogoView;
     private static WeakReference<TextView> activeLogoTitle;
@@ -179,6 +181,7 @@ public final class AppleArtistLogoPatch {
             pendingBrowseResponse = null;
             pendingArtistPresenter = null;
             activeCatalogueTitles = Collections.emptyList();
+            catalogueExtractionPending = false;
             lookupGeneration = -1L;
         }
     }
@@ -237,6 +240,7 @@ public final class AppleArtistLogoPatch {
             responseBrowseId = browseId;
             responseGeneration = generation;
             activeCatalogueTitles = Collections.emptyList();
+            catalogueExtractionPending = true;
         }
         Log.i(TAG, "browse response captured; payload=" + response.getClass().getName());
 
@@ -244,16 +248,24 @@ public final class AppleArtistLogoPatch {
         // Capture the resolved protobuf object in an effectively-final reference for the worker.
         final Object capturedResponse = response;
         CATALOGUE_WORKER.execute(() -> runWorkerSafely(() -> {
-            List<String> titles = ArtistCatalogueIntrospector.extract(capturedResponse);
+            List<String> titles = Collections.emptyList();
+            try {
+                titles = ArtistCatalogueIntrospector.extract(capturedResponse);
+            } catch (Throwable error) {
+                // Extraction failure should fall back to exact-name matching, not leave
+                // the route permanently waiting for catalogue evidence.
+                Log.e(TAG, "artist catalogue extraction failed", error);
+            }
             Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
             if (titles.isEmpty()) {
-                Log.w(TAG, "catalogue extraction produced no track-title candidates; continuing with exact artist-name matching");
+                Log.w(TAG, "catalogue extraction produced no track-title candidates; using exact artist-name matching only");
             }
             synchronized (LOCK) {
                 if (generation == routeGeneration && sequence == responseSequence
                         && browseId.equals(activeBrowseId) && browseId.equals(responseBrowseId)
                         && responseGeneration == generation) {
                     activeCatalogueTitles = Collections.unmodifiableList(new ArrayList<>(titles));
+                    catalogueExtractionPending = false;
                 }
             }
             maybeResolveAndRender(generation);
@@ -432,6 +444,10 @@ public final class AppleArtistLogoPatch {
                 gate = "artist header not captured";
             } else if (lastBoundHeader.generation != generation) {
                 gate = "artist header belongs to another route";
+            } else if (responseGeneration != generation || !activeBrowseId.equals(responseBrowseId)) {
+                gate = "artist browse response not captured yet";
+            } else if (catalogueExtractionPending) {
+                gate = "artist catalogue extraction pending";
             } else if (lookupGeneration == generation) {
                 gate = "lookup already started for route";
             } else {
