@@ -19,13 +19,13 @@ import java.util.regex.Pattern;
  *
  * The target app's protobuf classes are obfuscated, so this deliberately does
  * not depend on their class or field names. It accepts a title only from the
- * smallest message subtree that also contains a YouTube video ID. This is a
+ * smallest message subtree that also contains a YouTube catalogue item ID. This is a
  * conservative bridge until a captured artist-response fixture can pin the
  * exact renderer path.
  */
 final class ArtistCatalogueIntrospector {
     private static final String TAG = "AppleArtistLogo";
-    private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
+    private static final Pattern CATALOGUE_ITEM_ID = Pattern.compile("(?:[A-Za-z0-9_-]{11}|MPRE[A-Za-z0-9_-]{4,})");
     private static final int MAX_NODES = 6000;
     private static final int MAX_DEPTH = 18;
     private static final int MAX_TITLES = 300;
@@ -40,7 +40,7 @@ final class ArtistCatalogueIntrospector {
         Log.i(TAG, "browse scan: nodes=" + state.nodes + ", generatedMessages="
                 + state.generatedMessages + ", wrapperObjects=" + state.wrapperObjects
                 + ", inaccessibleFields=" + state.inaccessibleFields
-                + ", videoIdBranches=" + state.videoIdBranches + ", titleCandidates=" + state.titles.size());
+                + ", catalogueIdBranches=" + state.videoIdBranches + ", titleCandidates=" + state.titles.size());
         return new ArrayList<>(state.titles);
     }
 
@@ -51,7 +51,7 @@ final class ArtistCatalogueIntrospector {
         if (value instanceof CharSequence) {
             String text = value.toString().trim();
             if (text.isEmpty()) return NodeResult.EMPTY;
-            boolean video = VIDEO_ID.matcher(text).matches();
+            boolean video = CATALOGUE_ITEM_ID.matcher(text).matches();
             return new NodeResult(video, video ? Collections.<String>emptyList()
                     : Collections.singletonList(text), false);
         }
