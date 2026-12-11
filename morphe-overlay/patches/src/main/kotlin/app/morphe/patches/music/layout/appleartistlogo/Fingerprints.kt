@@ -34,3 +34,12 @@ internal object ArtistHeaderBindFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf("Ladrb;", "Ljava/lang/Object;")
 )
+/**
+ * Getter for the active page browse ID. Trace reads independently of page-event dispatch.
+ */
+internal object ActiveBrowseRouteGetterFingerprint : Fingerprint(
+    definingClass = "Lgbb;",
+    name = "b",
+    returnType = "Ljava/lang/String;",
+    parameters = emptyList()
+)
