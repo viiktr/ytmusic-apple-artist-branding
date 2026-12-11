@@ -719,7 +719,7 @@ public final class AppleArtistLogoPatch {
             }
             Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
             if (titles.isEmpty()) {
-                Log.w(TAG, "catalogue extraction produced no track-title candidates; using exact artist-name matching only");
+                Log.w(TAG, "catalogue extraction produced no track-title candidates; BitChord verification will refuse an unverified name-only match");
             }
             synchronized (LOCK) {
                 if (generation == routeGeneration && sequence == responseSequence
