@@ -40,7 +40,7 @@ final class ArtistCatalogueIntrospector {
         Log.i(TAG, "browse scan: nodes=" + state.nodes + ", generatedMessages="
                 + state.generatedMessages + ", wrapperObjects=" + state.wrapperObjects
                 + ", inaccessibleFields=" + state.inaccessibleFields
-                + ", catalogueIdBranches=" + state.videoIdBranches + ", titleCandidates=" + state.titles.size());
+                + ", catalogueIdBranches=" + state.catalogueIdBranches + ", titleCandidates=" + state.titles.size());
         return new ArrayList<>(state.titles);
     }
 
@@ -51,8 +51,8 @@ final class ArtistCatalogueIntrospector {
         if (value instanceof CharSequence) {
             String text = value.toString().trim();
             if (text.isEmpty()) return NodeResult.EMPTY;
-            boolean video = CATALOGUE_ITEM_ID.matcher(text).matches();
-            return new NodeResult(video, video ? Collections.<String>emptyList()
+            boolean itemId = CATALOGUE_ITEM_ID.matcher(text).matches();
+            return new NodeResult(itemId, itemId ? Collections.<String>emptyList()
                     : Collections.singletonList(text), false);
         }
         if (value instanceof Number || value instanceof Boolean || value instanceof Character
@@ -61,7 +61,7 @@ final class ArtistCatalogueIntrospector {
 
         List<String> localStrings = new ArrayList<>();
         List<NodeResult> children = new ArrayList<>();
-        boolean hasVideo = false;
+        boolean hasItemId = false;
 
         if (value instanceof Map<?, ?>) {
             for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
@@ -69,14 +69,14 @@ final class ArtistCatalogueIntrospector {
                 NodeResult valueResult = scan(entry.getValue(), depth + 1, state);
                 children.add(keyResult);
                 children.add(valueResult);
-                hasVideo |= keyResult.hasVideo || valueResult.hasVideo;
+                hasItemId |= keyResult.hasItemId || valueResult.hasItemId;
                 if (state.nodes >= MAX_NODES) break;
             }
         } else if (value instanceof Iterable<?>) {
             for (Object child : (Iterable<?>) value) {
                 NodeResult result = scan(child, depth + 1, state);
                 children.add(result);
-                hasVideo |= result.hasVideo;
+                hasVideo |= result.hasItemId;
                 if (state.nodes >= MAX_NODES) break;
             }
         } else if (value.getClass().isArray()) {
@@ -101,7 +101,7 @@ final class ArtistCatalogueIntrospector {
                         if (readable != null) {
                             String text = readable.trim();
                             if (!text.isEmpty()) {
-                                if (VIDEO_ID.matcher(text).matches()) { hasVideo = true; state.videoIdBranches++; }
+                                if (CATALOGUE_ITEM_ID.matcher(text).matches()) { hasVideo = true; state.catalogueIdBranches++; }
                                 else if (localStrings.size() < MAX_TEXTS_PER_NODE) localStrings.add(text);
                             }
                         } else if (child != null) {
@@ -120,11 +120,11 @@ final class ArtistCatalogueIntrospector {
         }
 
         int childVideoBranches = 0;
-        for (NodeResult child : children) if (child.hasVideo) childVideoBranches++;
+        for (NodeResult child : children) if (child.hasItemId) childVideoBranches++;
         // A renderer row can keep videoId and title in sibling submessages.
         // Stop at the smallest common parent; a list containing multiple rows
         // is not treated as one track.
-        if (hasVideo && childVideoBranches <= 1) {
+        if (hasItemId && childVideoBranches <= 1) {
             LinkedHashSet<String> candidates = new LinkedHashSet<>(localStrings);
             for (NodeResult child : children) candidates.addAll(child.texts);
             for (String candidate : candidates) {
@@ -137,7 +137,7 @@ final class ArtistCatalogueIntrospector {
 
         List<String> all = new ArrayList<>(localStrings);
         for (NodeResult child : children) all.addAll(child.texts);
-        return new NodeResult(hasVideo, all, true);
+        return new NodeResult(hasItemId, all, true);
     }
 
     private static boolean isGeneratedMessage(Class<?> type) {
@@ -201,19 +201,19 @@ final class ArtistCatalogueIntrospector {
         int generatedMessages;
         int wrapperObjects;
         int inaccessibleFields;
-        int videoIdBranches;
+        int catalogueIdBranches;
         final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
         final LinkedHashSet<String> titles = new LinkedHashSet<>();
     }
 
     private static final class NodeResult {
         static final NodeResult EMPTY = new NodeResult(false, Collections.<String>emptyList(), false);
-        final boolean hasVideo;
+        final boolean hasItemId;
         final List<String> texts;
         @SuppressWarnings("unused") final boolean traversed;
 
-        NodeResult(boolean hasVideo, List<String> texts, boolean traversed) {
-            this.hasVideo = hasVideo;
+        NodeResult(boolean hasItemId, List<String> texts, boolean traversed) {
+            this.hasItemId = hasItemId;
             this.texts = texts;
             this.traversed = traversed;
         }
