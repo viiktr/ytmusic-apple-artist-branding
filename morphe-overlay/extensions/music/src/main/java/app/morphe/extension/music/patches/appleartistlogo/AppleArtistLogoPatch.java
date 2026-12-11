@@ -5,21 +5,13 @@
 package app.morphe.extension.music.patches.appleartistlogo;
 
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.ColorFilter;
-import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.graphics.drawable.Drawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import app.morphe.extension.shared.settings.Setting;
@@ -795,120 +787,109 @@ public final class AppleArtistLogoPatch {
      */
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
         View hostView = header.host.get();
-        if (hostView == null || title.getParent() == null) {
-            Log.w(TAG, "logo placement skipped: artist title is detached");
-            setDiagnosticStatus("layout_error");
+        ViewParent titleParent = title.getParent();
+        // The presenter host (Lizx.f / header_info_container) is the hero
+        // container, but the verified title TextView can live outside it.
+        // Anchor the overlay to the title's actual parent so its local bounds
+        // are always comparable and the wordmark replaces the title in place.
+        if (hostView == null || !(titleParent instanceof ViewGroup)) {
+            Log.w(TAG, "logo placement skipped: title parent is not a ViewGroup");
             releaseLookup(header.generation);
             return;
         }
+        ViewGroup overlayHost = (ViewGroup) titleParent;
+
+        ImageView image = new ImageView(title.getContext());
+        image.setImageDrawable(new BitmapDrawable(title.getResources(), bitmap));
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setContentDescription(title.getText());
+        image.setFocusable(false);
+        image.setClickable(false);
 
         Runnable place = () -> {
+            // The title can be rebound while its first layout pass is pending.
+            // Re-check the route and presenter binding on the UI thread.
             if (!isArtistLogosEnabled()
                     || !isCurrentBinding(header.browseId, header.generation, hostView, title)
                     || title.getParent() == null
-                    || title.getWidth() <= 0 || title.getHeight() <= 0) {
-                Log.w(TAG, "logo placement skipped: title is no longer ready");
+                    || title.getWidth() <= 0 || title.getHeight() <= 0
+                    || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) {
+                Log.w(TAG, "logo placement skipped: header is no longer ready");
                 setDiagnosticStatus("layout_error");
                 releaseLookup(header.generation);
                 return;
             }
 
-            ArtistLogoDrawable drawable = new ArtistLogoDrawable(bitmap);
-            drawable.setBounds(0, 0, title.getWidth(), title.getHeight());
-            ColorStateList originalColors = title.getTextColors();
+            // overlayHost is the title's immediate parent, so use parent-local
+            // coordinates directly. Screen-coordinate subtraction displaced the
+            // image when the header parent was translated or scrolled.
+            int left = Math.round(title.getX());
+            int top = Math.round(title.getY());
+            int right = left + title.getWidth();
+            int bottom = top + title.getHeight();
 
-            // The drawable is attached to the TextView itself. The text is
-            // made transparent only after the drawable is ready to draw.
-            title.getOverlay().add(drawable);
-            title.setTextColor(Color.TRANSPARENT);
+            if (right <= 0 || bottom <= 0 || left >= overlayHost.getWidth()
+                    || top >= overlayHost.getHeight()) {
+                Log.w(TAG, "logo discarded: title is outside its parent overlay bounds");
+                setDiagnosticStatus("layout_error");
+                releaseLookup(header.generation);
+                return;
+            }
 
-            activeLogoDrawable = new WeakReference<>(drawable);
-            activeLogoTitle = new WeakReference<>(title);
-            activeOriginalTitleColors = originalColors;
+            image.layout(left, top, right, bottom);
+            overlayHost.getOverlay().add(image);
+            title.setVisibility(View.INVISIBLE);
             setDiagnosticStatus("shown");
-            Log.i(TAG, "logo shown in title overlay: artist=" + header.artistName
+            Log.i(TAG, "logo shown in title-parent overlay: artist=" + header.artistName
+                    + ", titleLocal=" + left + "," + top
                     + ", titleSize=" + title.getWidth() + "x" + title.getHeight());
+            activeLogoView = new WeakReference<>(image);
+            activeLogoTitle = new WeakReference<>(title);
+            activeLogoParent = new WeakReference<>(overlayHost);
         };
-
-        if (title.getWidth() > 0 && title.getHeight() > 0) {
+        if (title.getWidth() > 0 && title.getHeight() > 0
+                && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) {
             place.run();
             return;
         }
 
+        // A single post is not a layout guarantee: the next queue turn can still
+        // precede measure/layout. Wait for the actual title bounds instead of
+        // abandoning a successful Apple lookup before the header is laid out.
         final View.OnLayoutChangeListener[] listener = new View.OnLayoutChangeListener[1];
         listener[0] = (view, left, top, right, bottom,
                        oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (title.getWidth() <= 0 || title.getHeight() <= 0) return;
+            if (title.getWidth() <= 0 || title.getHeight() <= 0
+                    || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) return;
             title.removeOnLayoutChangeListener(listener[0]);
             place.run();
         };
         title.addOnLayoutChangeListener(listener[0]);
-        if (title.getWidth() > 0 && title.getHeight() > 0) {
+        if (title.getWidth() > 0 && title.getHeight() > 0
+                && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) {
             title.removeOnLayoutChangeListener(listener[0]);
             place.run();
         }
     }
 
     private static void removeActiveLogo() {
-        final ArtistLogoDrawable drawable =
-                activeLogoDrawable == null ? null : activeLogoDrawable.get();
+        final ImageView image = activeLogoView == null ? null : activeLogoView.get();
         final TextView title = activeLogoTitle == null ? null : activeLogoTitle.get();
-        final ColorStateList originalColors = activeOriginalTitleColors;
-        activeLogoDrawable = null;
+        final ViewGroup parent = activeLogoParent == null ? null : activeLogoParent.get();
+        activeLogoView = null;
         activeLogoTitle = null;
-        activeOriginalTitleColors = null;
+        activeLogoParent = null;
 
-        if (drawable == null && title == null) return;
+        if (image == null && title == null) return;
 
+        // Route callbacks are not guaranteed to run on Android's main thread.
+        // Perform all ViewOverlay and visibility mutations through View.post().
         Runnable cleanup = () -> {
-            if (drawable != null && title != null) title.getOverlay().remove(drawable);
-            if (title != null && originalColors != null) title.setTextColor(originalColors);
+            if (image != null && parent != null) parent.getOverlay().remove(image);
+            if (title != null) title.setVisibility(View.VISIBLE);
         };
-        if (title != null) title.post(cleanup);
-    }
-
-    /** Bitmap drawable that preserves the Apple wordmark's aspect ratio. */
-    private static final class ArtistLogoDrawable extends Drawable {
-        private final Bitmap bitmap;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-
-        ArtistLogoDrawable(Bitmap bitmap) {
-            this.bitmap = bitmap;
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            if (bitmap == null || bitmap.isRecycled()) return;
-            Rect bounds = getBounds();
-            if (bounds.isEmpty()) return;
-
-            float scale = Math.min(
-                    bounds.width() / (float) bitmap.getWidth(),
-                    bounds.height() / (float) bitmap.getHeight());
-            float width = bitmap.getWidth() * scale;
-            float height = bitmap.getHeight() * scale;
-            float left = bounds.left + (bounds.width() - width) / 2f;
-            float top = bounds.top + (bounds.height() - height) / 2f;
-            canvas.drawBitmap(bitmap, null,
-                    new RectF(left, top, left + width, top + height), paint);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            paint.setAlpha(alpha);
-            invalidateSelf();
-        }
-
-        @Override
-        public void setColorFilter(ColorFilter colorFilter) {
-            paint.setColorFilter(colorFilter);
-            invalidateSelf();
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
-        }
+        if (parent != null) parent.post(cleanup);
+        else if (title != null) title.post(cleanup);
     }
 
     private static final class BoundHeader {
