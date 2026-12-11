@@ -66,6 +66,17 @@ internal object ArtistHeaderFactoryFingerprint : Fingerprint(
 )
 
 /**
+ * Ljbq factory constructor. Trace the switch key at creation time, independent
+ * of whether its registration or factory dispatch method is observed.
+ */
+internal object ArtistHeaderFactoryConstructorFingerprint : Fingerprint(
+    definingClass = "Ljbq;",
+    name = "<init>",
+    returnType = "V",
+    parameters = listOf("Ljava/lang/Object;", "Landroid/view/View;", "I")
+)
+
+/**
  * The artist immersive-header presenter constructor, verified in target DEX.
  * Its return is traced to distinguish presenter creation from model binding.
  */
