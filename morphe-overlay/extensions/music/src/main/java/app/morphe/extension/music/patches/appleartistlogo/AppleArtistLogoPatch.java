@@ -548,8 +548,8 @@ public final class AppleArtistLogoPatch {
      */
     public static void onBrowseResponseBound(Object responseWrapper) {
         if (responseWrapper == null) return;
-        Object response = readObjectField(responseWrapper, "a");
-        if (response == null) response = responseWrapper;
+        Object rawResponse = readObjectField(responseWrapper, "a");
+        final Object response = rawResponse == null ? responseWrapper : rawResponse;
 
         final String browseId;
         final long generation;
