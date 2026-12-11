@@ -819,7 +819,7 @@ public final class AppleArtistLogoPatch {
         // fresh presenter bind instead of relying exclusively on onViewAttached.
         final Bitmap cachedBitmap;
         synchronized (LOCK) {
-            cachedBitmap = cachedLogoBitmaps.get(browseId);
+            cachedBitmap = cachedLogoBitmaps.get(artistBitmapCacheKey(artistName));
         }
         if (cachedBitmap != null) {
             boolean posted = host.post(() -> {
@@ -870,7 +870,7 @@ public final class AppleArtistLogoPatch {
                         Bitmap cached;
                         synchronized (LOCK) {
                             header = lastBoundHeader;
-                            cached = header == null ? null : cachedLogoBitmaps.get(header.browseId);
+                            cached = header == null ? null : cachedLogoBitmaps.get(artistBitmapCacheKey(header.artistName));
                         }
                         if (header != null && cached != null) {
                             View headerHost = header.host.get();
@@ -952,6 +952,18 @@ public final class AppleArtistLogoPatch {
     private static String artistNameFallbackKey(String artistName, long generation) {
         String normalized = artistName == null ? "" : artistName.trim().toLowerCase(java.util.Locale.ROOT);
         return "NAME:" + Integer.toHexString(normalized.hashCode());
+    }
+
+    /**
+     * Bitmap reuse follows the exact artist title, not YTM's route token. YTM can
+     * expose a UC channel ID on one visit and only the artist-title fallback on
+     * the next visit to the same page (notably after artist-to-artist navigation).
+     * This key is used only for a bitmap already obtained from the resolver's
+     * exact, unambiguous Apple artist match.
+     */
+    private static String artistBitmapCacheKey(String artistName) {
+        String normalized = artistName == null ? "" : artistName.trim().toLowerCase(java.util.Locale.ROOT);
+        return "ARTIST:" + Integer.toHexString(normalized.hashCode());
     }
 
     /** Known cross-service identity for the French electronic duo Justice. */
@@ -1176,7 +1188,7 @@ public final class AppleArtistLogoPatch {
 
             synchronized (LOCK) {
                 if (header.generation == routeGeneration && header.browseId.equals(activeBrowseId)) {
-                    cachedLogoBitmaps.put(header.browseId, bitmap);
+                    cachedLogoBitmaps.put(artistBitmapCacheKey(header.artistName), bitmap);
                     while (cachedLogoBitmaps.size() > 12) {
                         String oldest = cachedLogoBitmaps.keySet().iterator().next();
                         cachedLogoBitmaps.remove(oldest);
