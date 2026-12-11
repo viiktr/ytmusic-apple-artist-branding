@@ -418,11 +418,13 @@ public final class AppleArtistLogoPatch {
                     + ", fieldTitle=" + (fieldTitle != null));
             return;
         }
-        // Obfuscated presenter fields differ between YTM header implementations.
-        // Resolve the actual visible title by matching its text within the header tree.
-        TextView title = findVisibleTitle((ViewGroup) host, artistName.trim());
-        if (title == null) {
-            Log.w(TAG, "artist header title view not found in header tree; field=" + titleField);
+        // The target-version presenter field is the actual artist title TextView.
+        // It is not guaranteed to be a descendant of header_info_container (the hero
+        // overlay host), so do not search only that host's subtree for a duplicate.
+        // renderLogo converts the title's screen coordinates into host-local coordinates.
+        TextView title = fieldTitle;
+        if (title == null || title.getWidth() <= 0 || title.getHeight() <= 0) {
+            Log.w(TAG, "artist header title view is not laid out; field=" + titleField);
             return;
         }
         Log.i(TAG, "artist header captured; root=" + host.getClass().getName()
