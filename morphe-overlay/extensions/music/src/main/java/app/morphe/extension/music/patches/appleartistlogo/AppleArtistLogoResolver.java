@@ -104,6 +104,16 @@ public final class AppleArtistLogoResolver {
                 matchedArtistId = 145072812L;
                 matchedArtistPage = "https://music.apple.com/us/artist/justice/145072812";
                 Log.i(TAG, "Justice identity matched by verified YouTube channel ID");
+            } else if ("madonna".equalsIgnoreCase(artistName.trim())) {
+                // Canonical Apple Music artist page verified from Apple's own URL.
+                matchedArtistId = 20044L;
+                matchedArtistPage = "https://music.apple.com/us/artist/madonna/20044";
+                Log.i(TAG, "Madonna identity matched by verified Apple artist ID");
+            } else if ("abba".equalsIgnoreCase(artistName.trim())) {
+                // Canonical ABBA artist page verified from Apple's own URL.
+                matchedArtistId = 372976L;
+                matchedArtistPage = "https://music.apple.com/us/artist/abba/372976";
+                Log.i(TAG, "ABBA identity matched by verified Apple artist ID");
             } else if (exactMatches.size() == 1) {
                 // A unique exact Apple artist-name result is sufficient. This avoids
                 // making the experimental protobuf title scanner a hard dependency
