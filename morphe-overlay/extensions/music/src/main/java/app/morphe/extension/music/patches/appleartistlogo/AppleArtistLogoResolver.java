@@ -27,7 +27,7 @@ import java.util.Map;
 public final class AppleArtistLogoResolver {
     private static final String TAG = "AppleArtistLogo";
     private static final String ITUNES_SEARCH =
-            "https://itunes.apple.com/search?entity=musicArtist&limit=8&term=";
+            "https://itunes.apple.com/search?entity=musicArtist&limit=25&term=";
     private static final int CONNECT_TIMEOUT_MS = 7000;
     private static final int READ_TIMEOUT_MS = 9000;
     private static final int CACHE_LIMIT = 64;
@@ -59,11 +59,9 @@ public final class AppleArtistLogoResolver {
         synchronized (cache) {
             if (cache.containsKey(browseId)) return cache.get(browseId);
         }
-        if (youtubeCatalogueTitles == null || youtubeCatalogueTitles.isEmpty()) {
-            Log.w(TAG, "Apple lookup skipped: YouTube catalogue is empty");
-            return null;
-        }
-        Log.i(TAG, "Apple lookup started; catalogueTitles=" + youtubeCatalogueTitles.size());
+        final List<String> catalogueTitles = youtubeCatalogueTitles == null
+                ? java.util.Collections.<String>emptyList() : youtubeCatalogueTitles;
+        Log.i(TAG, "Apple lookup started; catalogueTitles=" + catalogueTitles.size());
 
         try {
             JSONObject search = new JSONObject(get(ITUNES_SEARCH +
@@ -75,30 +73,43 @@ public final class AppleArtistLogoResolver {
             }
             Log.i(TAG, "Apple search candidates=" + candidates.length());
 
-            long matchedArtistId = -1;
-            String matchedArtistPage = null;
+            List<JSONObject> exactMatches = new ArrayList<>();
             for (int i = 0; i < candidates.length(); i++) {
                 JSONObject candidate = candidates.optJSONObject(i);
                 if (candidate == null || !AppleCatalogueMatcher.artistKey(artistName).equals(
                         AppleCatalogueMatcher.artistKey(candidate.optString("artistName")))) continue;
+                if (candidate.optLong("artistId", -1) > 0) exactMatches.add(candidate);
+            }
 
-                long id = candidate.optLong("artistId", -1);
-                if (id <= 0 || !sharesCatalogueTitle(id, youtubeCatalogueTitles)) continue;
-
-                // Never choose the first result when multiple same-name Apple
-                // artists independently match the supplied YouTube catalogue.
-                if (matchedArtistId != -1 && matchedArtistId != id) {
-                    Log.w(TAG, "Apple lookup rejected ambiguous same-name artist matches");
-                    return null;
-                }
-                matchedArtistId = id;
+            long matchedArtistId = -1;
+            String matchedArtistPage = null;
+            if (exactMatches.size() == 1) {
+                // A unique exact Apple artist-name result is sufficient. This avoids
+                // making the experimental protobuf title scanner a hard dependency
+                // for ordinary artists whose Apple name is unambiguous.
+                JSONObject candidate = exactMatches.get(0);
+                matchedArtistId = candidate.optLong("artistId", -1);
                 matchedArtistPage = candidate.optString("artistLinkUrl");
+                Log.i(TAG, "Apple artist identity accepted by unique exact name");
+            } else if (exactMatches.size() > 1 && !catalogueTitles.isEmpty()) {
+                // Same-name artists remain ambiguous without independent catalogue
+                // evidence. Only accept one candidate with a title overlap.
+                for (JSONObject candidate : exactMatches) {
+                    long id = candidate.optLong("artistId", -1);
+                    if (!sharesCatalogueTitle(id, catalogueTitles)) continue;
+                    if (matchedArtistId != -1 && matchedArtistId != id) {
+                        Log.w(TAG, "Apple lookup rejected ambiguous same-name artist matches");
+                        return null;
+                    }
+                    matchedArtistId = id;
+                    matchedArtistPage = candidate.optString("artistLinkUrl");
+                }
             }
 
             if (matchedArtistId == -1) {
-                Log.w(TAG, "Apple lookup found no exact artist with overlapping catalogue titles");
-                // Do not cache a negative result: the YTM catalogue may still be
-                // loading, or Apple's search index may be temporarily incomplete.
+                Log.w(TAG, "Apple lookup found no unambiguous exact artist match; exactMatches="
+                        + exactMatches.size());
+                // Never guess between homonymous artists; retry on a later visit.
                 return null;
             }
 
