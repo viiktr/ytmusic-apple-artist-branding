@@ -1205,10 +1205,10 @@ public final class AppleArtistLogoPatch {
             TextView title = header.title.get();
             if (host == null || title == null || !isCurrentBinding(header.browseId,
                     header.generation, host, title)) {
-                Log.w(TAG, "logo discarded: artist header binding became stale");
-                setProgress(DISPLAY_KEY, "Cancelled — artist page changed during lookup");
-                setDiagnosticStatus("Image loaded, but header binding became stale.");
-                releaseLookup(generation);
+                Log.w(TAG, "logo lookup completed after presenter rebind; retargeting decoded bitmap");
+                setProgress(DISPLAY_KEY, "Logo found — restoring on current artist header…");
+                setDiagnosticStatus("Logo downloaded; presenter changed during lookup, applying to its current binding.");
+                renderBitmapOnCurrentHeader(header, bitmap);
                 return;
             }
 
@@ -1216,19 +1216,84 @@ public final class AppleArtistLogoPatch {
                 if (!isArtistLogosEnabled()
                         || !isCurrentBinding(header.browseId, header.generation, host, title)
                         || title.getParent() == null) {
-                    Log.w(TAG, "logo discarded on UI thread: setting or header binding changed");
-                    setDiagnosticStatus("Image loaded, but display was cancelled by setting or route change.");
-                    releaseLookup(generation);
+                    Log.w(TAG, "logo presenter changed before UI render; retargeting decoded bitmap");
+                    setDiagnosticStatus("Logo downloaded; UI binding changed, retrying on current artist header.");
+                    renderBitmapOnCurrentHeader(header, bitmap);
                     return;
                 }
                 renderLogo(header, title, bitmap);
             });
             if (!posted) {
-                Log.w(TAG, "logo discarded: host view rejected UI post");
-                setDiagnosticStatus("Image loaded, but UI thread rejected display request.");
-                releaseLookup(generation);
+                Log.w(TAG, "logo host rejected UI post; retargeting decoded bitmap");
+                setDiagnosticStatus("Logo downloaded; host rejected post, retrying current artist header.");
+                renderBitmapOnCurrentHeader(header, bitmap);
             }
         }));
+    }
+
+    /**
+     * A logo lookup can finish after YouTube Music has rebound the same artist
+     * presenter (for example, returning from the player or a playlist). The
+     * result belongs to the artist, not to the obsolete TextView instance.
+     * Re-target the decoded bitmap to the latest header for this route.
+     */
+    private static void renderBitmapOnCurrentHeader(BoundHeader previous, Bitmap bitmap) {
+        if (previous == null || bitmap == null) return;
+        final BoundHeader target;
+        synchronized (LOCK) {
+            if (previous.generation != routeGeneration
+                    || !previous.browseId.equals(activeBrowseId)
+                    || lastBoundHeader == null
+                    || lastBoundHeader.generation != previous.generation) {
+                return;
+            }
+            target = lastBoundHeader;
+        }
+
+        if (!AppleCatalogueMatcher.artistKey(previous.artistName)
+                .equals(AppleCatalogueMatcher.artistKey(target.artistName))) {
+            releaseLookup(previous.generation);
+            maybeResolveAndRender(previous.generation);
+            return;
+        }
+
+        View host = target.host.get();
+        TextView title = target.title.get();
+        if (host == null || title == null) {
+            releaseLookup(previous.generation);
+            return;
+        }
+
+        boolean posted = host.post(() -> {
+            if (isArtistLogosEnabled()
+                    && isCurrentBinding(target.browseId, target.generation, host, title)
+                    && title.getParent() != null) {
+                renderLogo(target, title, bitmap);
+                return;
+            }
+
+            // Only chase a replacement when the presenter actually rebound.
+            // If this exact binding is still current but not renderable, release
+            // the gate so the next real bind/layout can retry without a loop.
+            BoundHeader latest;
+            synchronized (LOCK) {
+                latest = lastBoundHeader;
+            }
+            if (latest != null && latest != target
+                    && latest.generation == target.generation
+                    && latest.browseId.equals(target.browseId)
+                    && AppleCatalogueMatcher.artistKey(latest.artistName)
+                        .equals(AppleCatalogueMatcher.artistKey(target.artistName))) {
+                renderBitmapOnCurrentHeader(target, bitmap);
+            } else {
+                releaseLookup(target.generation);
+                maybeResolveAndRender(target.generation);
+            }
+        });
+        if (!posted) {
+            releaseLookup(target.generation);
+            maybeResolveAndRender(target.generation);
+        }
     }
 
     /** Retry the current header if a cached-render callback could not be applied. */
