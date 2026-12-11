@@ -417,13 +417,18 @@ public final class AppleArtistLogoPatch {
         }
 
         View host = readViewField(presenter, "e");
-        TextView title = readTextViewField(presenter, titleField);
-        String artistName = title == null ? null : title.getText().toString();
-        if (!(host instanceof ViewGroup) || title == null || !isDescendantOf(title, host)
-                || artistName == null || artistName.trim().isEmpty()) {
+        TextView fieldTitle = readTextViewField(presenter, titleField);
+        String artistName = fieldTitle == null ? null : fieldTitle.getText().toString();
+        if (!(host instanceof ViewGroup) || artistName == null || artistName.trim().isEmpty()) {
             Log.w(TAG, "artist header fields not resolved; rootViewGroup=" + (host instanceof ViewGroup)
-                    + ", title=" + (title != null)
-                    + ", titleInsideRoot=" + (host != null && title != null && isDescendantOf(title, host)));
+                    + ", fieldTitle=" + (fieldTitle != null));
+            return;
+        }
+        // Obfuscated presenter fields differ between YTM header implementations.
+        // Resolve the actual visible title by matching its text within the header tree.
+        TextView title = findVisibleTitle((ViewGroup) host, artistName.trim());
+        if (title == null) {
+            Log.w(TAG, "artist header title view not found in header tree; field=" + titleField);
             return;
         }
         Log.i(TAG, "artist header captured; root=" + host.getClass().getName()
@@ -514,6 +519,37 @@ public final class AppleArtistLogoPatch {
             // A changed presenter layout must disable the feature, not crash YTM.
         }
         return null;
+    }
+
+    /** Finds the visible artist-name TextView, preferring the largest matching text. */
+    private static TextView findVisibleTitle(ViewGroup root, String artistName) {
+        TextView best = null;
+        float bestSize = -1f;
+        ArrayList<View> pending = new ArrayList<>();
+        pending.add(root);
+        for (int index = 0; index < pending.size() && index < 600; index++) {
+            View view = pending.get(index);
+            if (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) continue;
+            if (view instanceof TextView) {
+                TextView candidate = (TextView) view;
+                CharSequence text = candidate.getText();
+                if (text != null && artistName.equals(text.toString().trim())
+                        && candidate.getWidth() > 0 && candidate.getHeight() > 0) {
+                    float size = candidate.getTextSize();
+                    if (size > bestSize) {
+                        best = candidate;
+                        bestSize = size;
+                    }
+                }
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int child = 0; child < group.getChildCount() && pending.size() < 600; child++) {
+                    pending.add(group.getChildAt(child));
+                }
+            }
+        }
+        return best;
     }
 
     /** True when child is nested anywhere inside ancestor (including direct children). */
