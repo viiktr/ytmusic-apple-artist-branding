@@ -103,6 +103,10 @@ public final class AppleArtistLogoPatch {
     private static WeakReference<View> activeLogoHost;
     private static String activeLogoArtistName;
     private static WeakReference<ViewGroup> activeLogoParent;
+    // Keep the decoded wordmark and its exact artwork anchor across temporary header detaches.
+    private static Bitmap cachedLogoBitmap;
+    private static String cachedLogoArtistName;
+    private static WeakReference<View> activeHeroArtwork;
     private static WeakReference<View> lifecycleHost;
     private static View.OnAttachStateChangeListener headerAttachListener;
     private static long lifecycleGeneration = -1L;
@@ -520,6 +524,13 @@ public final class AppleArtistLogoPatch {
         Object pendingAlternatePresenter = null;
         synchronized (LOCK) {
             activeBrowseId = isArtistIdentityKey(browseId) ? browseId.trim() : null;
+            activeHeroArtwork = null;
+            if (activeBrowseId == null || cachedLogoArtistName == null
+                    || !cachedLogoArtistName.equalsIgnoreCase(lastBoundHeader == null ? "" : lastBoundHeader.artistName)) {
+                // The new artist header will populate a fresh cache after its logo resolves.
+                cachedLogoBitmap = null;
+                cachedLogoArtistName = null;
+            }
             setProgress(ARTIST_ID_KEY, activeBrowseId == null
                     ? "Missing — current route is not an artist identity"
                     : (activeBrowseId.startsWith("NAME:")
@@ -826,9 +837,25 @@ public final class AppleArtistLogoPatch {
                     // Let the reused collapsing header finish its attach/layout pass
                     // before measuring the hero artwork for the returning artist.
                     view.postOnAnimation(() -> view.postOnAnimation(() -> {
-                        if (isCurrentHostForGeneration(host, generation)) {
-                            maybeResolveAndRender(generation);
+                        if (!isCurrentHostForGeneration(host, generation)) return;
+                        BoundHeader header;
+                        Bitmap cached;
+                        synchronized (LOCK) {
+                            header = lastBoundHeader;
+                            cached = header != null && cachedLogoArtistName != null
+                                    && cachedLogoArtistName.equalsIgnoreCase(header.artistName)
+                                    ? cachedLogoBitmap : null;
                         }
+                        if (header != null && cached != null) {
+                            View headerHost = header.host.get();
+                            TextView headerTitle = header.title.get();
+                            if (headerHost == host && headerTitle != null
+                                    && isCurrentBinding(header.browseId, generation, host, headerTitle)) {
+                                renderLogo(header, headerTitle, cached);
+                                return;
+                            }
+                        }
+                        maybeResolveAndRender(generation);
                     }));
                 }
 
@@ -1117,6 +1144,12 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
+            synchronized (LOCK) {
+                if (header.generation == routeGeneration && header.browseId.equals(activeBrowseId)) {
+                    cachedLogoBitmap = bitmap;
+                    cachedLogoArtistName = header.artistName;
+                }
+            }
             View host = header.host.get();
             TextView title = header.title.get();
             if (host == null || title == null || !isCurrentBinding(header.browseId,
@@ -1229,10 +1262,12 @@ public final class AppleArtistLogoPatch {
      */
     private static final class HeroImageAnchor {
         final ViewGroup overlayHost;
+        final View artwork;
         final Rect bounds;
 
-        HeroImageAnchor(ViewGroup overlayHost, Rect bounds) {
+        HeroImageAnchor(ViewGroup overlayHost, View artwork, Rect bounds) {
             this.overlayHost = overlayHost;
+            this.artwork = artwork;
             this.bounds = bounds;
         }
     }
@@ -1243,6 +1278,18 @@ public final class AppleArtistLogoPatch {
      * the same scrolling/collapsing coordinate space.
      */
     private static HeroImageAnchor findHeroImageAnchor(ViewGroup host) {
+        View preferred = activeHeroArtwork == null ? null : activeHeroArtwork.get();
+        if (preferred != null && preferred instanceof ImageView
+                && preferred.getVisibility() == View.VISIBLE && preferred.getAlpha() > 0.01f
+                && preferred.getWidth() > 0 && preferred.getHeight() > 0
+                && preferred.getParent() instanceof ViewGroup && isDescendantOf(preferred, host)) {
+            ViewGroup parent = (ViewGroup) preferred.getParent();
+            Rect bounds = new Rect(0, 0, preferred.getWidth(), preferred.getHeight());
+            parent.offsetDescendantRectToMyCoords(preferred, bounds);
+            if (bounds.intersect(0, 0, parent.getWidth(), parent.getHeight())) {
+                return new HeroImageAnchor(parent, preferred, bounds);
+            }
+        }
         ArrayList<View> pending = new ArrayList<>();
         pending.add(host);
         View bestImage = null;
@@ -1277,12 +1324,12 @@ public final class AppleArtistLogoPatch {
             if (bounds.intersect(0, 0, imageParent.getWidth(), imageParent.getHeight())
                     && bounds.width() > imageParent.getWidth() / 3
                     && bounds.height() > imageParent.getHeight() / 4) {
-                return new HeroImageAnchor(imageParent, bounds);
+                return new HeroImageAnchor(imageParent, bestImage, bounds);
             }
         }
 
         // Fallback only when the hero artwork is not exposed as an ImageView.
-        return new HeroImageAnchor(host, new Rect(0, 0, host.getWidth(), host.getHeight()));
+        return new HeroImageAnchor(host, null, new Rect(0, 0, host.getWidth(), host.getHeight()));
     }
 
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
@@ -1315,6 +1362,7 @@ public final class AppleArtistLogoPatch {
             }
 
             HeroImageAnchor anchor = findHeroImageAnchor(heroHost);
+            if (anchor.artwork != null) activeHeroArtwork = new WeakReference<>(anchor.artwork);
             ViewGroup overlayHost = anchor.overlayHost;
             Rect hero = anchor.bounds;
             float heroWidth = hero.width();
