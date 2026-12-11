@@ -1,0 +1,357 @@
+name: Morphe overlay build
+
+on:
+  push:
+    paths:
+      - "morphe-overlay/**"
+      - ".github/workflows/morphe-compile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out artist branding project
+        uses: actions/checkout@v4
+        with:
+          path: branding
+
+      - name: Check out Morphe patches
+        uses: actions/checkout@v4
+        with:
+          repository: MorpheApp/morphe-patches
+          ref: main
+          path: morphe
+          token: ${{ github.token }}
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Apply project overlay to Morphe checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo
+          mkdir -p morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo
+          cp branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/*.kt \
+             morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/
+          cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
+             morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
+          # Register a persistent setting and place its switch inside Morphe's existing Appearance page.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          settings = Path("morphe/extensions/music/src/main/java/app/morphe/extension/music/settings/Settings.java")
+          source = settings.read_text(encoding="utf-8")
+          class_marker = "public class Settings extends SharedYouTubeSettings {"
+          setting = "\n    // Apple artist wordmarks.\n    public static final BooleanSetting APPLE_ARTIST_LOGOS_ENABLED = new BooleanSetting(\"morphe_apple_artist_logos_enabled\", TRUE, true);\n"
+          if "APPLE_ARTIST_LOGOS_ENABLED" not in source:
+              if source.count(class_marker) != 1:
+                  raise SystemExit("Could not locate unique Morphe Music Settings class declaration")
+              source = source.replace(class_marker, class_marker + setting, 1)
+              settings.write_text(source, encoding="utf-8")
+
+          # Add English and Bulgarian labels; all other locales fall back to English.
+          translations = {
+              "values/music/strings.xml": (
+                  "Apple Music artist logos",
+                  "Show Apple Music artist wordmarks on artist pages."
+              ),
+              "values-bg-rBG/music/strings.xml": (
+                  "Лога на изпълнителите от Apple Music",
+                  "Показва логотипите на изпълнителите от Apple Music в страниците им."
+              ),
+          }
+          for relative, (title, summary) in translations.items():
+              resource = Path("morphe/patches/src/main/resources/addresources") / relative
+              resource_text = resource.read_text(encoding="utf-8")
+              if 'name="morphe_apple_artist_logos_title"' not in resource_text:
+                  resource_text = resource_text.replace(
+                      "</resources>",
+                      f'    <string name="morphe_apple_artist_logos_title">{title}</string>\n'
+                      f'    <string name="morphe_apple_artist_logos_summary">{summary}</string>\n'
+                      "</resources>"
+                  )
+                  resource.write_text(resource_text, encoding="utf-8")
+
+          PY
+          mkdir -p morphe/patches/src/main/resources/addon
+          cp branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml \
+             morphe/patches/src/main/resources/addon/morphe_addon_prefs.xml
+          # This is an add-on bundle, not a second copy of Morphe's core patch catalogue.
+          # Keep only the artist-logo patch and the minimal shared extension support it needs.
+          # In particular, do not bundle stock SettingsPatch: the main Morphe source already
+          # applies that patch, and a duplicate dependency runs AddBrandLicensePatch twice.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("morphe/patches/src/main/kotlin/app/morphe/patches")
+
+          # TranslationsJson is a build-time utility declared in AddResourcesPatch.kt.
+          # Keep only that utility, not the unrelated Add Resources patch definition.
+          resource_source = root / "all/misc/resources/AddResourcesPatch.kt"
+          resource_text = resource_source.read_text(encoding="utf-8")
+          marker = "internal object TranslationsJson {"
+          start = resource_text.find(marker)
+          if start < 0:
+              raise SystemExit("Could not locate TranslationsJson in upstream AddResourcesPatch.kt")
+          utility = resource_text[start:]
+          utility_dir = root / "music/misc/resources"
+          utility_dir.mkdir(parents=True, exist_ok=True)
+          utility_file = utility_dir / "TranslationsJson.kt"
+          utility_file.write_text(
+              """package app.morphe.patches.all.misc.resources
+
+          import org.xml.sax.Attributes
+          import org.xml.sax.helpers.DefaultHandler
+          import java.io.File
+          import java.io.InputStream
+          import javax.xml.parsers.SAXParserFactory
+
+          private const val TRANSLATIONS_BUNDLED_DIR = "addresources-json"
+
+          """ + utility,
+              encoding="utf-8",
+          )
+
+          keep_files = {
+              root / "music/shared/Constants.kt",
+              root / "music/shared/Fingerprints.kt",
+              utility_file,
+          }
+          keep_dirs = [
+              root / "music/layout/appleartistlogo",
+              root / "music/misc/extension",
+          ]
+          removed = 0
+          for path in root.rglob("*.kt"):
+              if path in keep_files or any(path == d or d in path.parents for d in keep_dirs):
+                  continue
+              path.unlink()
+              removed += 1
+          for directory in sorted((p for p in root.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+              try:
+                  directory.rmdir()
+              except OSError:
+                  pass
+          remaining = sorted(str(p.relative_to(root)) for p in root.rglob("*.kt"))
+          print(f"Removed {removed} unrelated Kotlin patch sources.")
+          print("Retained patch sources:")
+          print("\\n".join(remaining))
+          PY
+
+          # The upstream test tree covers every stock patch. Those tests cannot compile
+          # after the production patch sources above have been intentionally removed.
+          # Project-owned JVM tests live in the separate android module and remain intact.
+          rm -rf morphe/patches/src/test/kotlin
+
+          # Point the .mpp manifest at this project, not the upstream Morphe catalogue.
+          # Morphe Manager uses the manifest Source to locate patches-list.json.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("morphe/patches/build.gradle.kts")
+          text = path.read_text(encoding="utf-8")
+          old = 'source = "git@github.com:MorpheApp/morphe-patches.git"'
+          new = 'source = "git@github.com:viiktr/ytmusic-apple-artist-branding.git"'
+          if text.count(old) != 1:
+              raise SystemExit(f"Expected exactly one upstream source declaration, found {text.count(old)}")
+          path.write_text(text.replace(old, new), encoding="utf-8")
+          print("Configured bundle source: git@github.com:viiktr/ytmusic-apple-artist-branding.git")
+          PY
+
+      - name: Compile extension, build artist-logo patch bundle, and generate patch catalogue
+        working-directory: morphe
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Avoid generatePatchesList selecting a stale .mpp from a previous build.
+          rm -f patches/build/libs/*.mpp
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 \
+              :extensions:music:compileReleaseJavaWithJavac \
+              :patches:buildAndroid \
+              :patches:generatePatchesList \
+              -PpatchesName='Apple Artist Branding'; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Morphe extension compilation, Android patch build, or patch catalogue generation failed after three attempts."
+              exit 1
+            fi
+            echo "Transient dependency/build failure; retrying in 25 seconds (attempt $((attempt + 1))/3)."
+            sleep 25
+          done
+
+          bundle="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' ! -name '*sources*' ! -name '*javadoc*' -print -quit)"
+          test -n "$bundle"
+          test -s "$bundle"
+          test -s patches-list.json
+          if ! unzip -l "$bundle" | grep -Fq "addon/morphe_addon_prefs.xml"; then
+            echo "ERROR: bundled artist-logo preference declaration is missing from the compiled bundle."
+            exit 1
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          declaration = Path("../branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml")
+          root = ET.parse(declaration).getroot()
+          screens = list(root)
+          if root.tag != "morphe-add-on-preferences" or len(screens) != 1:
+              raise SystemExit("ERROR: invalid artist-logo add-on preference declaration")
+          screen = screens[0]
+          if screen.attrib.get("key") != "morphe_appearance_screen":
+              raise SystemExit("ERROR: artist-logo switch is not targeted at Morphe Appearance")
+          preferences = list(screen)
+          if len(preferences) != 1 or preferences[0].attrib.get("{http://schemas.android.com/apk/res/android}key") != "morphe_apple_artist_logos_enabled":
+              raise SystemExit("ERROR: expected exactly one Apple artist-logo switch")
+          source = Path("../branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/AppleArtistLogoPatch.kt").read_text()
+          required = [
+              'inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")',
+              'resourceFile("morphe_addon_prefs.xml", copy = false).writeBytes(stream.readBytes())',
+          ]
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit("ERROR: explicit Appearance preference merge is incomplete: " + ", ".join(missing))
+          print("Verified: bundled switch targets Morphe Appearance and patch source stages the declaration into the APK for Morphe Settings to merge and remove.")
+          PY
+
+          # Inspect the actual embedded source before publishing; do not assume manifest formatting.
+          unzip -p "$bundle" META-INF/MANIFEST.MF > "$RUNNER_TEMP/patch-manifest.mf"
+          echo "Embedded Morphe bundle manifest:"
+          cat "$RUNNER_TEMP/patch-manifest.mf"
+          if ! grep -Fq 'viiktr/ytmusic-apple-artist-branding' "$RUNNER_TEMP/patch-manifest.mf"; then
+            echo "ERROR: bundle manifest does not reference this project's source repository."
+            exit 1
+          fi
+
+          echo "Generated Morphe patch bundle:"
+          ls -lh "$bundle"
+          echo "Generated patch catalogue:"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("patches-list.json").read_text(encoding="utf-8"))
+          patches = data.get("patches", [])
+          expected = "Apple Music artist logos"
+          matches = [p for p in patches if p.get("name") == expected]
+          if len(matches) != 1:
+              raise SystemExit(f"ERROR: expected exactly one {expected!r} entry, found {len(matches)}")
+          patch = matches[0]
+          compatible = patch.get("compatiblePackages") or []
+          package_names = [item.get("packageName") for item in compatible]
+          if package_names != ["com.google.android.apps.youtube.music"]:
+              raise SystemExit(f"ERROR: expected compatibility only with YouTube Music, got {package_names}")
+          data["version"] = "0.1." + __import__("os").environ["GITHUB_RUN_NUMBER"]
+          data["patches"] = [patch]
+          Path("patches-list.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          print(f"Version: {data.get('version')}; patch count: 1")
+          print(f" - {expected}")
+          print(" - compatible app: com.google.android.apps.youtube.music")
+          print("Verified: catalogue exposes exactly one patch for exactly one app.")
+          PY
+
+      - name: Upload compiled Morphe patch bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-artist-logo-morphe-patch
+          path: morphe/patches/build/libs/*.mpp
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Report validation boundary
+        if: always()
+        shell: bash
+        run: |
+          echo "The .mpp bundle, patch catalogue, app compatibility, bundled switch declaration, and explicit Appearance merge logic passed source/build checks. The original YouTube Music APK is intentionally not downloaded or patched in CI; runtime settings visibility and artist-logo rendering still require device verification." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish Morphe source release and update main manifest
+        # Publish the build-validated .mpp for local application in Morphe Manager.
+        # Runtime behavior remains explicitly unverified until tested on-device.
+        if: success()
+        working-directory: morphe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' ! -name '*sources*' ! -name '*javadoc*' -print -quit)"
+          if [ -z "$bundle" ]; then
+            echo "No YouTube Music .mpp bundle found."
+            find patches/build/libs -maxdepth 1 -type f -printf '%f\n'
+            exit 1
+          fi
+
+          version="0.1.${GITHUB_RUN_NUMBER}"
+          tag="v${version}"
+          asset="patches-${version}.mpp"
+          cp "$bundle" "$RUNNER_TEMP/$asset"
+
+          gh release create "$tag" "$RUNNER_TEMP/$asset#Apple Artist Branding Morphe patch bundle" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Apple Artist Branding ${tag} (Morphe Manager test)" \
+            --prerelease \
+            --notes "BUILD-VALIDATED EXPERIMENTAL PATCH BUNDLE. Apply this .mpp locally in Morphe Manager to a saved, compatible YouTube Music APK. CI verifies bundle compilation, catalogue metadata, and inclusion of the Appearance switch declaration; it does not verify runtime hooks or artist-logo rendering. Keep the original app/APK recoverable."
+
+          # Publish the manifest only if GitHub stored the exact bundle built by Gradle.
+          expected_size="$(stat -c%s "$RUNNER_TEMP/$asset")"
+          uploaded_size="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq ".assets[] | select(.name == \"$asset\") | .size")"
+          echo "Local bundle size: $expected_size bytes; GitHub release asset size: $uploaded_size bytes"
+          test -n "$uploaded_size"
+          test "$uploaded_size" = "$expected_size"
+
+          python3 - <<'PY'
+          import datetime, json, os
+          version = "0.1." + os.environ["GITHUB_RUN_NUMBER"]
+          tag = "v" + version
+          manifest = {
+              "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+              "description": "Apple Music-style artist wordmarks for YouTube Music. Compatibility and validation status are documented in the repository README.",
+              "download_url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/patches-{version}.mpp",
+              "version": version
+          }
+          with open(os.environ["RUNNER_TEMP"] + "/patches-bundle.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          PY
+
+          encoded="$(base64 -w0 "$RUNNER_TEMP/patches-bundle.json")"
+          manifest_sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/patches-bundle.json?ref=main" --jq .sha)"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-bundle.json" \
+            --field message="Publish Morphe patch source manifest $version" \
+            --field content="$encoded" \
+            --field sha="$manifest_sha" \
+            --field branch=main
+
+          # Morphe Manager reads this catalogue from the source repository.
+          # Publish the filtered catalogue alongside the bundle manifest.
+          catalogue_encoded="$(base64 -w0 patches-list.json)"
+          catalogue_sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/patches-list.json?ref=main" --jq .sha 2>/dev/null || true)"
+          if [ -n "$catalogue_sha" ]; then
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-list.json" \
+              --field message="Publish isolated Morphe patch catalogue $version" \
+              --field content="$catalogue_encoded" \
+              --field sha="$catalogue_sha" \
+              --field branch=main
+          else
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-list.json" \
+              --field message="Publish isolated Morphe patch catalogue $version" \
+              --field content="$catalogue_encoded" \
+              --field branch=main
+          fi
+
