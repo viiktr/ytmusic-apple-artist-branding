@@ -46,6 +46,12 @@ public final class AppleArtistLogoResolver {
         }
     }
 
+    private volatile String lastDiagnostic = "Not started";
+
+    public String getLastDiagnostic() {
+        return lastDiagnostic;
+    }
+
     private final Map<String, Result> cache =
             new LinkedHashMap<String, Result>(CACHE_LIMIT, .75f, true) {
                 @Override protected boolean removeEldestEntry(Map.Entry<String, Result> e) {
@@ -55,12 +61,20 @@ public final class AppleArtistLogoResolver {
 
     /** Returns null on no safe match or on a transient failure. */
     public Result resolve(String browseId, String artistName, List<String> youtubeCatalogueTitles) {
-        if (browseId == null || artistName == null || artistName.trim().isEmpty()) return null;
+        if (browseId == null || artistName == null || artistName.trim().isEmpty()) {
+            lastDiagnostic = "Missing YouTube artist ID or artist name";
+            return null;
+        }
         synchronized (cache) {
-            if (cache.containsKey(browseId)) return cache.get(browseId);
+            if (cache.containsKey(browseId)) {
+                Result cached = cache.get(browseId);
+                lastDiagnostic = cached == null ? "Cached no-result" : "Cached Apple logo";
+                return cached;
+            }
         }
         final List<String> catalogueTitles = youtubeCatalogueTitles == null
                 ? java.util.Collections.<String>emptyList() : youtubeCatalogueTitles;
+        lastDiagnostic = "Searching Apple Music; catalogue titles=" + catalogueTitles.size();
         Log.i(TAG, "Apple lookup started; catalogueTitles=" + catalogueTitles.size());
 
         try {
@@ -68,7 +82,8 @@ public final class AppleArtistLogoResolver {
                     URLEncoder.encode(artistName, "UTF-8")));
             JSONArray candidates = search.optJSONArray("results");
             if (candidates == null) {
-                Log.w(TAG, "Apple search returned no results array");
+                lastDiagnostic = "Apple Search response had no results array";
+                Log.w(TAG, lastDiagnostic);
                 return null;
             }
             Log.i(TAG, "Apple search candidates=" + candidates.length());
@@ -98,7 +113,8 @@ public final class AppleArtistLogoResolver {
                     long id = candidate.optLong("artistId", -1);
                     if (!sharesCatalogueTitle(id, catalogueTitles)) continue;
                     if (matchedArtistId != -1 && matchedArtistId != id) {
-                        Log.w(TAG, "Apple lookup rejected ambiguous same-name artist matches");
+                        lastDiagnostic = "Ambiguous Apple artist matches; catalogue evidence matched more than one candidate";
+                        Log.w(TAG, lastDiagnostic);
                         return null;
                     }
                     matchedArtistId = id;
@@ -107,8 +123,11 @@ public final class AppleArtistLogoResolver {
             }
 
             if (matchedArtistId == -1) {
-                Log.w(TAG, "Apple lookup found no unambiguous exact artist match; exactMatches="
-                        + exactMatches.size());
+                lastDiagnostic = "No safe Apple artist match; exact-name matches="
+                        + exactMatches.size() + ", YouTube catalogue titles=" + catalogueTitles.size()
+                        + (exactMatches.size() > 1 && catalogueTitles.isEmpty()
+                        ? " (catalogue evidence unavailable)" : "");
+                Log.w(TAG, lastDiagnostic);
                 // Never guess between homonymous artists; retry on a later visit.
                 return null;
             }
@@ -123,14 +142,20 @@ public final class AppleArtistLogoResolver {
             Result result = parseArtistPage(matchedArtistId, page, html);
             // A malformed/unexpected page is not a stable negative; retry later.
             if (result == null) {
-                Log.w(TAG, "Apple artist page did not expose a usable artistLogo payload");
+                if (lastDiagnostic == null || lastDiagnostic.startsWith("Searching")) {
+                    lastDiagnostic = "Apple artist page did not expose a usable artistLogo payload";
+                }
+                Log.w(TAG, lastDiagnostic);
                 return null;
             }
+            lastDiagnostic = "Apple artist wordmark resolved (ID " + matchedArtistId + ")";
             Log.i(TAG, "Apple artist wordmark URL resolved");
             synchronized (cache) { cache.put(browseId, result); }
             return result;
         } catch (Exception error) {
             // Do not cache failures: retry on a later visit.
+            lastDiagnostic = "Apple lookup error: " + error.getClass().getSimpleName()
+                    + (error.getMessage() == null ? "" : " — " + error.getMessage());
             Log.e(TAG, "Apple artist lookup failed", error);
             return null;
         }
@@ -166,10 +191,16 @@ public final class AppleArtistLogoResolver {
     Result parseArtistPage(long id, String page, String html) throws Exception {
         String marker = "id=\"serialized-server-data\"";
         int markerAt = html.indexOf(marker);
-        if (markerAt < 0) return null;
+        if (markerAt < 0) {
+            lastDiagnostic = "Apple artist page has no serialized-server-data block";
+            return null;
+        }
         int start = html.indexOf('>', markerAt) + 1;
         int end = html.indexOf("</script>", start);
-        if (start <= 0 || end < 0) return null;
+        if (start <= 0 || end < 0) {
+            lastDiagnostic = "Apple artist page has an incomplete server-data block";
+            return null;
+        }
 
         String payload = html.substring(start, end).trim();
         final Object root;
@@ -179,17 +210,25 @@ public final class AppleArtistLogoResolver {
         } catch (org.json.JSONException malformedJson) {
             // Apple may return a partially hydrated page or change its payload.
             // Treat it as transient so callers can retry instead of caching no-logo.
+            lastDiagnostic = "Apple artist page server-data JSON could not be parsed";
             return null;
         }
         JSONObject header = findArtistHeader(root);
-        if (header == null) return null;
+        if (header == null) {
+            lastDiagnostic = "Apple page data contains no artistLogo field for this artist";
+            return null;
+        }
 
         JSONObject logo = nestedDictionary(header.optJSONObject("artistLogo"));
-        if (logo == null) return null;
+        if (logo == null) {
+            lastDiagnostic = "Apple artistLogo field has no dictionary payload";
+            return null;
+        }
         String template = logo.optString("url");
         int width = logo.optInt("width");
         int height = logo.optInt("height");
         if (template.isEmpty() || width <= 0 || height <= 0) {
+            lastDiagnostic = "Apple artistLogo payload is missing a valid image URL or dimensions";
             return null;
         }
         String image = template.replace("{w}", "1200")
