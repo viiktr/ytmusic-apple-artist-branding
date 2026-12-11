@@ -520,7 +520,12 @@ public final class AppleArtistLogoPatch {
     }
 
 
-    /** Start Apple lookup when route and header are bound; catalogue titles only disambiguate duplicate Apple matches. */
+    /**
+     * Start Apple lookup as soon as the artist route and visible header are bound.
+     * Browse-response capture is optional: unique exact Apple artist-name matches
+     * need no YouTube catalogue evidence. If a response is captured, its extracted
+     * titles are still used to disambiguate homonymous Apple artist entries.
+     */
     private static void maybeResolveAndRender(long generation) {
         if (!isArtistLogosEnabled()) {
             Log.i(TAG, "resolve gate: feature disabled");
@@ -538,8 +543,6 @@ public final class AppleArtistLogoPatch {
                 gate = "artist header not captured";
             } else if (lastBoundHeader.generation != generation) {
                 gate = "artist header belongs to another route";
-            } else if (responseGeneration != generation || !activeBrowseId.equals(responseBrowseId)) {
-                gate = "artist browse response not captured yet";
             } else if (catalogueExtractionPending) {
                 gate = "artist catalogue extraction pending";
             } else if (lookupGeneration == generation) {
