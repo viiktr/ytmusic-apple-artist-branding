@@ -26,6 +26,16 @@ internal object ActiveBrowseRouteFingerprint : Fingerprint(
 )
 
 /**
+ * Getter for the active page browse ID. Trace reads independently of page-event dispatch.
+ */
+internal object ActiveBrowseRouteGetterFingerprint : Fingerprint(
+    definingClass = "Lgbb;",
+    name = "b",
+    returnType = "Ljava/lang/String;",
+    parameters = emptyList()
+)
+
+/**
  * BrowseController's async result callback copies the parsed response wrapper
  * into BrowseModel.response (Lhbr.h).
  */
