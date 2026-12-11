@@ -513,9 +513,18 @@ public final class AppleArtistLogoPatch {
         // If YTM has already repurposed the header, remove it safely.
         ImageView visibleLogo = activeLogoView == null ? null : activeLogoView.get();
         View logoHost = activeLogoHost == null ? null : activeLogoHost.get();
+        ViewGroup logoParent = activeLogoParent == null ? null : activeLogoParent.get();
         TextView logoTitle = activeLogoTitle == null ? null : activeLogoTitle.get();
-        boolean preserveCurrentLogo = visibleLogo != null && logoHost != null
-                && logoTitle != null && logoHost.isAttachedToWindow()
+        // A non-null weak reference is not proof that the overlay survived a
+        // player/playlist transition. YTM can detach/recycle the hero while the
+        // Java object remains reachable. Preserve only a genuinely attached,
+        // laid-out overlay in the same live host.
+        boolean preserveCurrentLogo = visibleLogo != null && visibleLogo.isAttachedToWindow()
+                && visibleLogo.getVisibility() == View.VISIBLE
+                && visibleLogo.getWidth() > 0 && visibleLogo.getHeight() > 0
+                && logoHost != null && logoHost.isAttachedToWindow()
+                && logoParent == logoHost && logoParent.isAttachedToWindow()
+                && logoTitle != null && logoTitle.isAttachedToWindow()
                 && logoTitle.getParent() != null
                 && activeLogoArtistName != null
                 && activeLogoArtistName.equals(logoTitle.getText() == null
@@ -571,7 +580,14 @@ public final class AppleArtistLogoPatch {
                 existingHeader = lastBoundHeader;
                 existingBitmap = cachedLogoBitmaps.get(artistBitmapCacheKey(lastBoundHeader.artistName));
                 existingGeneration = routeGeneration;
-                existingLogoVisible = activeLogoView != null && activeLogoView.get() != null;
+                ImageView currentLogo = activeLogoView == null ? null : activeLogoView.get();
+                View currentHost = activeLogoHost == null ? null : activeLogoHost.get();
+                ViewGroup currentParent = activeLogoParent == null ? null : activeLogoParent.get();
+                existingLogoVisible = currentLogo != null && currentLogo.isAttachedToWindow()
+                        && currentLogo.getVisibility() == View.VISIBLE
+                        && currentLogo.getWidth() > 0 && currentLogo.getHeight() > 0
+                        && currentHost != null && currentHost.isAttachedToWindow()
+                        && currentParent == currentHost && currentParent.isAttachedToWindow();
             } else {
                 existingHeader = null;
                 existingBitmap = null;
@@ -1545,8 +1561,11 @@ public final class AppleArtistLogoPatch {
             }
         }
 
-        // Fallback only when the hero artwork is not exposed as an ImageView.
-        return new HeroImageAnchor(host, null, new Rect(0, 0, host.getWidth(), host.getHeight()));
+        // Never substitute the whole presenter/header host for the artwork:
+        // its bounds can be much larger than the hero image after YTM reuses a
+        // header across artists. Waiting for a real artwork anchor is safer than
+        // drawing an oversized wordmark outside the artwork container.
+        return new HeroImageAnchor(host, null, new Rect());
     }
 
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
@@ -1579,7 +1598,13 @@ public final class AppleArtistLogoPatch {
             }
 
             HeroImageAnchor anchor = findHeroImageAnchor(heroHost);
-            if (anchor.artwork != null) activeHeroArtwork = new WeakReference<>(anchor.artwork);
+            if (anchor.artwork == null || anchor.bounds.width() <= 0 || anchor.bounds.height() <= 0) {
+                setDiagnosticStatus("Logo ready, but waiting for the actual hero artwork view; artist text remains visible.");
+                setProgress(DISPLAY_KEY, "Waiting for hero artwork anchor");
+                releaseLookup(header.generation);
+                return;
+            }
+            activeHeroArtwork = new WeakReference<>(anchor.artwork);
             ViewGroup overlayHost = anchor.overlayHost;
             Rect hero = anchor.bounds;
             float heroWidth = hero.width();
