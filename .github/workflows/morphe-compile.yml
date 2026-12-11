@@ -248,7 +248,7 @@ jobs:
               raise SystemExit("ERROR: expected Apple artist-logo switch followed by read-only diagnostic")
           if preferences[1].tag != "ListPreference" or preferences[1].attrib.get(android_key) != "morphe_apple_artist_logo_status":
               raise SystemExit("ERROR: read-only artist-logo diagnostic preference is missing")
-          status_resources = ET.parse("src/main/res/values/apple_artist_logo_status.xml").getroot()
+          status_resources = ET.parse("patches/src/main/res/values/apple_artist_logo_status.xml").getroot()
           arrays = {item.attrib.get("name") for item in status_resources}
           if not {"apple_artist_logo_status_entries", "apple_artist_logo_status_values"}.issubset(arrays):
               raise SystemExit("ERROR: artist-logo diagnostic display resources are missing")
