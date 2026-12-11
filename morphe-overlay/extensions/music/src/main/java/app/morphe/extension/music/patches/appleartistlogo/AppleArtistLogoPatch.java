@@ -234,8 +234,7 @@ public final class AppleArtistLogoPatch {
             List<String> titles = ArtistCatalogueIntrospector.extract(capturedResponse);
             Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
             if (titles.isEmpty()) {
-                Log.w(TAG, "catalogue extraction produced no track-title candidates; response=" + capturedResponse.getClass().getName());
-                return;
+                Log.w(TAG, "catalogue extraction produced no track-title candidates; continuing with exact artist-name matching");
             }
             synchronized (LOCK) {
                 if (generation == routeGeneration && sequence == responseSequence
@@ -402,7 +401,7 @@ public final class AppleArtistLogoPatch {
     }
 
 
-    /** Start Apple lookup only when both the header and catalogue evidence exist. */
+    /** Start Apple lookup when route and header are bound; catalogue titles only disambiguate duplicate Apple matches. */
     private static void maybeResolveAndRender(long generation) {
         if (!isArtistLogosEnabled()) {
             Log.i(TAG, "resolve gate: feature disabled");
@@ -418,8 +417,6 @@ public final class AppleArtistLogoPatch {
                 gate = "no active artist route";
             } else if (responseGeneration != generation) {
                 gate = "no browse response for current route";
-            } else if (activeCatalogueTitles.isEmpty()) {
-                gate = "catalogue titles empty";
             } else if (lastBoundHeader == null) {
                 gate = "artist header not captured";
             } else if (lastBoundHeader.generation != generation) {
