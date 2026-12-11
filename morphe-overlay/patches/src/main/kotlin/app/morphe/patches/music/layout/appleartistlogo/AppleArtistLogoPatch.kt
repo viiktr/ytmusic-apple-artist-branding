@@ -67,7 +67,7 @@ val appleArtistLogoPatch = patch(
         // hook above may not run on every navigation path; this tells us whether YTM reads
         // the route ID elsewhere while rendering an artist page.
         ActiveBrowseRouteGetterFingerprint.method.apply {
-            val returnIndices = implementation!!.instructions
+            val returnIndices = implementation!!.getInstructions()
                 .mapIndexedNotNull { index, instruction ->
                     if (instruction.opcode == Opcode.RETURN_OBJECT) index else null
                 }
@@ -110,7 +110,7 @@ val appleArtistLogoPatch = patch(
                 // Trace every normal return as well. This tells us whether this synthetic
                 // dispatcher completed and which result object it returned, even when the
                 // response-field assignment fingerprint did not match the executed branch.
-                val returnIndices = implementation!!.instructions
+                val returnIndices = implementation!!.getInstructions()
                     .mapIndexedNotNull { returnIndex, item ->
                         if (item.opcode == Opcode.RETURN_OBJECT) returnIndex else null
                     }
@@ -140,7 +140,7 @@ val appleArtistLogoPatch = patch(
                     "$EXTENSION_CLASS->safeTraceArtistFactoryEntered(Ljava/lang/Object;Ljava/lang/Object;)V"
             )
 
-            val returnIndices = implementation!!.instructions
+            val returnIndices = implementation!!.getInstructions()
                 .mapIndexedNotNull { index, instruction ->
                     if (instruction.opcode == Opcode.RETURN_VOID) index else null
                 }
@@ -162,7 +162,7 @@ val appleArtistLogoPatch = patch(
         // register D and its Ljbq factory in register E. This confirms whether
         // Lanxw is really paired with the cid=5 instance at runtime.
         ArtistHeaderRegistrationFingerprint.method.apply {
-            val registrationIndices = implementation!!.instructions
+            val registrationIndices = implementation!!.getInstructions()
                 .mapIndexedNotNull { index, instruction ->
                     val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
                     if (instruction.opcode == Opcode.INVOKE_INTERFACE
@@ -193,7 +193,7 @@ val appleArtistLogoPatch = patch(
         // Trace every Ljbq instance as it is created. This captures the actual
         // switch key even if Ljax registration is not observed at runtime.
         ArtistHeaderFactoryConstructorFingerprint.method.apply {
-            val returnIndices = implementation!!.instructions
+            val returnIndices = implementation!!.getInstructions()
                 .mapIndexedNotNull { index, instruction ->
                     if (instruction.opcode == Opcode.RETURN_VOID) index else null
                 }
@@ -219,7 +219,7 @@ val appleArtistLogoPatch = patch(
                     "$EXTENSION_CLASS->safeTraceArtistFactoryEntered(Ljava/lang/Object;Ljava/lang/Object;)V"
             )
 
-            val returnIndices = implementation!!.instructions
+            val returnIndices = implementation!!.getInstructions()
                 .mapIndexedNotNull { index, instruction ->
                     if (instruction.opcode == Opcode.RETURN_OBJECT) index else null
                 }
@@ -241,7 +241,7 @@ val appleArtistLogoPatch = patch(
         ArtistHeaderPresenterConstructorFingerprint.method.apply {
             // The exact target factory can instantiate Ljcn before its model binder runs.
             // Trace constructor completion separately from the later il(...) binding.
-            val returnIndices = implementation!!.instructions
+            val returnIndices = implementation!!.getInstructions()
                 .mapIndexedNotNull { index, instruction ->
                     if (instruction.opcode == Opcode.RETURN_VOID) index else null
                 }
@@ -272,7 +272,7 @@ val appleArtistLogoPatch = patch(
             // Hook every normal exit, not merely the last instruction in the
             // implementation. Some obfuscated presenter variants have multiple
             // return paths; missing one leaves the header uncaptured for that path.
-            val returnIndices = implementation!!.instructions
+            val returnIndices = implementation!!.getInstructions()
                 .mapIndexedNotNull { index, instruction ->
                     if (instruction.opcode == Opcode.RETURN_VOID) index else null
                 }
