@@ -963,15 +963,14 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // Preserve the coordinate conversion from the confirmed v0.1.155
-            // renderer: both locations are measured in screen coordinates, then
-            // translated into the ViewGroupOverlay host's local coordinate space.
-            int[] hostLocation = new int[2];
-            int[] titleLocation = new int[2];
-            overlayHost.getLocationOnScreen(hostLocation);
-            title.getLocationOnScreen(titleLocation);
-            int left = titleLocation[0] - hostLocation[0];
-            int top = titleLocation[1] - hostLocation[1];
+            // The overlay is attached to the title's immediate parent. Use the
+            // title's own layout coordinates in that parent rather than converting
+            // through screen coordinates; account for parent scrolling and the
+            // title's translation so the logo follows the actual title position.
+            int left = Math.round(title.getLeft() + title.getTranslationX()
+                    - overlayHost.getScrollX());
+            int top = Math.round(title.getTop() + title.getTranslationY()
+                    - overlayHost.getScrollY());
             int right = left + title.getWidth();
             int bottom = top + title.getHeight();
 
