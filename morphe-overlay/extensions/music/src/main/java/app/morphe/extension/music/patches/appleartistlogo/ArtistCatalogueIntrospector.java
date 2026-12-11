@@ -30,6 +30,9 @@ final class ArtistCatalogueIntrospector {
     private static final int MAX_DEPTH = 18;
     private static final int MAX_TITLES = 300;
     private static final int MAX_TEXTS_PER_NODE = 512;
+    private static volatile String lastDiagnostics = "Not scanned";
+
+    static String getLastDiagnostics() { return lastDiagnostics; }
 
     private ArtistCatalogueIntrospector() { }
 
@@ -37,10 +40,18 @@ final class ArtistCatalogueIntrospector {
         if (response == null) return Collections.emptyList();
         State state = new State();
         scan(response, 0, state);
-        Log.i(TAG, "browse scan: nodes=" + state.nodes + ", generatedMessages="
-                + state.generatedMessages + ", wrapperObjects=" + state.wrapperObjects
-                + ", inaccessibleFields=" + state.inaccessibleFields
-                + ", catalogueIdBranches=" + state.catalogueIdBranches + ", titleCandidates=" + state.titles.size());
+        StringBuilder sample = new StringBuilder();
+        int shown = 0;
+        for (String title : state.titles) {
+            if (shown++ >= 5) break;
+            if (sample.length() > 0) sample.append(" | ");
+            sample.append(title);
+        }
+        lastDiagnostics = "nodes=" + state.nodes + ", messages=" + state.generatedMessages
+                + ", wrappers=" + state.wrapperObjects + ", inaccessible=" + state.inaccessibleFields
+                + ", item-ID branches=" + state.catalogueIdBranches + ", titles=" + state.titles.size()
+                + (sample.length() == 0 ? "" : "; sample: " + sample);
+        Log.i(TAG, "browse scan: " + lastDiagnostics);
         return new ArrayList<>(state.titles);
     }
 
