@@ -821,11 +821,13 @@ public final class AppleArtistLogoPatch {
             headerAttachListener = new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View view) {
                     if (view != host) return;
-                    view.post(() -> {
+                    // Let the reused collapsing header finish its attach/layout pass
+                    // before measuring the hero artwork for the returning artist.
+                    view.postOnAnimation(() -> view.postOnAnimation(() -> {
                         if (isCurrentHostForGeneration(host, generation)) {
                             maybeResolveAndRender(generation);
                         }
-                    });
+                    }));
                 }
 
                 @Override public void onViewDetachedFromWindow(View view) {
@@ -1422,14 +1424,22 @@ public final class AppleArtistLogoPatch {
         if (image == null && title == null) return;
 
         // Route callbacks are not guaranteed to run on Android's main thread.
-        // Perform all ViewOverlay and visibility mutations through View.post().
+        // Remove the old overlay on main immediately when possible, so a returning
+        // artist cannot render before its previous overlay has been cleared.
         Runnable cleanup = () -> {
             if (image != null && parent != null) parent.getOverlay().remove(image);
-            if (title != null) title.setVisibility(View.VISIBLE);
+            if (title != null) {
+                // A header TextView may be reused by the next artist. An old
+                // detach cleanup must not reveal that title over a newly rendered
+                // logo on the very same TextView instance.
+                ImageView currentImage = activeLogoView == null ? null : activeLogoView.get();
+                TextView currentTitle = activeLogoTitle == null ? null : activeLogoTitle.get();
+                boolean hiddenByCurrentLogo = currentImage != null && currentTitle == title;
+                if (!hiddenByCurrentLogo) title.setVisibility(View.VISIBLE);
+            }
         };
-        // A detached ViewGroup may reject post(), leaving its overlay image
-        // attached to a reused hero container. Always run cleanup on main thread.
-        new Handler(Looper.getMainLooper()).post(cleanup);
+        if (Looper.myLooper() == Looper.getMainLooper()) cleanup.run();
+        else new Handler(Looper.getMainLooper()).post(cleanup);
     }
 
     private static final class BoundHeader {
