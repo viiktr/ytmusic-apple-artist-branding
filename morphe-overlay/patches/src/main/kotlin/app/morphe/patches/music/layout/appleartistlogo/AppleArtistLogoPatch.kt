@@ -80,6 +80,16 @@ val appleArtistLogoPatch = patch(
             }
         }
 
+        // Confirm that YTM reaches the exact factory registered for Lanxw.
+        // This is an entry-only diagnostic: it does not alter factory selection.
+        ArtistHeaderFactoryFingerprint.method.apply {
+            addInstruction(
+                0,
+                "invoke-static/range { p0 .. p1 }, " +
+                    "$EXTENSION_CLASS->safeTraceArtistFactoryEntered(Ljava/lang/Object;Ljava/lang/Object;)V"
+            )
+        }
+
         ArtistHeaderPresenterConstructorFingerprint.method.apply {
             // The exact target factory can instantiate Ljcn before its model binder runs.
             // Trace constructor completion separately from the later il(...) binding.
