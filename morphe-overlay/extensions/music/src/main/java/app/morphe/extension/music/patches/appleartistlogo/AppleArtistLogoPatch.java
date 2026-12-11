@@ -767,11 +767,17 @@ public final class AppleArtistLogoPatch {
     /** Overlay the wordmark in the title's position, using the verified hero host's coordinates. */
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
         View hostView = header.host.get();
-        if (!(hostView instanceof ViewGroup) || title.getParent() == null) {
+        ViewParent titleParent = title.getParent();
+        // The presenter host (Lizx.f / header_info_container) is the hero
+        // container, but the verified title TextView can live outside it.
+        // Anchor the overlay to the title's actual parent so its local bounds
+        // are always comparable and the wordmark replaces the title in place.
+        if (hostView == null || !(titleParent instanceof ViewGroup)) {
+            Log.w(TAG, "logo placement skipped: title parent is not a ViewGroup");
             releaseLookup(header.generation);
             return;
         }
-        ViewGroup overlayHost = (ViewGroup) hostView;
+        ViewGroup overlayHost = (ViewGroup) titleParent;
 
         ImageView image = new ImageView(title.getContext());
         image.setImageDrawable(new BitmapDrawable(title.getResources(), bitmap));
