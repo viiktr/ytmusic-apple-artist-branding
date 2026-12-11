@@ -1011,12 +1011,6 @@ public final class AppleArtistLogoPatch {
                     + " title=" + title.getClass().getName()
                     + " local=" + titleBounds.flattenToString()
                     + " host=" + overlayHost.getWidth() + "x" + overlayHost.getHeight());
-                Log.w(TAG, "logo discarded: title is outside the hero overlay host");
-                setDiagnosticStatus("Image loaded, but title bounds are outside the overlay host.");
-                releaseLookup(header.generation);
-                return;
-            }
-
             image.layout(left, top, right, bottom);
             overlayHost.getOverlay().add(image);
             title.setVisibility(View.INVISIBLE);
