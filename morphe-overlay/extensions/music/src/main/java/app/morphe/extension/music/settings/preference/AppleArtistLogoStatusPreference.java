@@ -17,6 +17,7 @@ public final class AppleArtistLogoStatusPreference extends Preference {
     private static final String ARTIST_ID_KEY = "morphe_apple_artist_logos_progress_id";
     private static final String APPLE_KEY = "morphe_apple_artist_logos_progress_apple";
     private static final String DISPLAY_KEY = "morphe_apple_artist_logos_progress_display";
+    private static final String CATALOGUE_KEY = "morphe_apple_artist_logos_progress_catalogue";
     private static final String STATUS_KEY = "morphe_apple_artist_logos_status";
 
     private final SharedPreferences.OnSharedPreferenceChangeListener listener =
@@ -62,6 +63,7 @@ public final class AppleArtistLogoStatusPreference extends Preference {
                 "Artist ID: " + value(preferences, ARTIST_ID_KEY, "Not detected") + "\n" +
                 "Apple lookup: " + value(preferences, APPLE_KEY, "Not started") + "\n" +
                 "Logo display: " + value(preferences, DISPLAY_KEY, "Waiting") + "\n" +
+                "Catalogue extraction: " + value(preferences, CATALOGUE_KEY, "Not scanned") + "\n" +
                 "Last diagnostic: " + value(preferences, STATUS_KEY, "Waiting for an artist page.");
         setSummary(summary);
     }
