@@ -7,7 +7,8 @@ package app.morphe.extension.music.patches.appleartistlogo;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Rect;
+import android.graphics.Matrix;
+import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.util.Log;
 import android.view.View;
@@ -1032,23 +1033,33 @@ public final class AppleArtistLogoPatch {
             // hierarchy (including ancestor matrices/transforms), rather than
             // subtracting screen positions. Screen-coordinate subtraction is wrong
             // when the immersive header or an ancestor is scaled/transformed.
-            Rect titleBounds = new Rect(0, 0, title.getWidth(), title.getHeight());
-            overlayHost.offsetDescendantRectToMyCoords(title, titleBounds);
-            Rect hostBounds = new Rect(0, 0, overlayHost.getWidth(), overlayHost.getHeight());
-            if (!titleBounds.intersect(hostBounds)
-                    || titleBounds.width() <= 0 || titleBounds.height() <= 0) {
+            // offsetDescendantRectToMyCoords only accounts for offsets/scroll;
+            // it does not apply scale/translation/rotation matrices from the
+            // collapsing immersive-header hierarchy. Map the real view matrix
+            // chain so the replacement stays on the title rather than drifting
+            // onto the artist portrait as the hero collapses.
+            RectF titleBounds = new RectF(0f, 0f, title.getWidth(), title.getHeight());
+            if (!mapDescendantRectToAncestor(title, overlayHost, titleBounds)) {
+                Log.w(TAG, "logo discarded: could not map title into hero overlay coordinates");
+                setDiagnosticStatus("Image loaded, but title-to-hero coordinate mapping failed.");
+                releaseLookup(header.generation);
+                return;
+            }
+            if (!titleBounds.intersect(0f, 0f, overlayHost.getWidth(), overlayHost.getHeight())
+                    || titleBounds.width() <= 0f || titleBounds.height() <= 0f) {
                 Log.w(TAG, "logo discarded: selected hero title has no bounds inside overlay host");
                 setDiagnosticStatus("Image loaded, but selected hero title is outside the overlay host.");
                 releaseLookup(header.generation);
                 return;
             }
-            int left = titleBounds.left;
-            int top = titleBounds.top;
-            int right = titleBounds.right;
-            int bottom = titleBounds.bottom;
+            int left = (int) Math.floor(titleBounds.left);
+            int top = (int) Math.floor(titleBounds.top);
+            int right = (int) Math.ceil(titleBounds.right);
+            int bottom = (int) Math.ceil(titleBounds.bottom);
             Log.w(TAG, "DIAG logo-bounds artist=" + header.artistName
                     + " title=" + title.getClass().getName()
-                    + " local=" + titleBounds.flattenToString()
+                    + " mapped=" + titleBounds.toString()
+                    + " screenY=" + screenY(title)
                     + " host=" + overlayHost.getWidth() + "x" + overlayHost.getHeight());
             image.layout(left, top, right, bottom);
             overlayHost.getOverlay().add(image);
@@ -1082,6 +1093,26 @@ public final class AppleArtistLogoPatch {
             title.removeOnLayoutChangeListener(listener[0]);
             place.run();
         }
+    }
+
+    /**
+     * Maps a descendant's local rectangle into an ancestor's local coordinates,
+     * applying each intermediate View matrix as well as layout offsets and scroll.
+     */
+    private static boolean mapDescendantRectToAncestor(View descendant, ViewGroup ancestor, RectF rect) {
+        if (descendant == null || ancestor == null || rect == null) return false;
+        View current = descendant;
+        while (current != ancestor) {
+            ViewParent parent = current.getParent();
+            if (!(parent instanceof ViewGroup)) return false;
+            Matrix matrix = current.getMatrix();
+            matrix.mapRect(rect);
+            ViewGroup parentGroup = (ViewGroup) parent;
+            rect.offset(current.getLeft() - parentGroup.getScrollX(),
+                    current.getTop() - parentGroup.getScrollY());
+            current = parentGroup;
+        }
+        return true;
     }
 
     private static void removeActiveLogo() {
