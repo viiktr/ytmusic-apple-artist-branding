@@ -184,7 +184,7 @@ public final class AppleArtistLogoResolver {
 
     Result parseArtistPage(long id, String page, String html) throws Exception {
         String lowerHtml = html == null ? "" : html.toLowerCase(Locale.ROOT);
-        int markerAt = lowerHtml.indexOf("id=\\"serialized-server-data\\"");
+        int markerAt = lowerHtml.indexOf("id=\"serialized-server-data\"");
         if (markerAt < 0) markerAt = lowerHtml.indexOf("id='serialized-server-data'");
         if (markerAt < 0) {
             lastDiagnostic = "Apple artist page has no serialized-server-data block";
