@@ -11,6 +11,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -233,7 +234,7 @@ public final class AppleArtistLogoPatch {
     /** Diagnostic exit hook: confirms the exact artist presenter was instantiated. */
     public static void safeTraceArtistPresenterConstructed(Object presenter) {
         try {
-            View host = presenter == null ? null : readViewField(presenter, "f");
+            View host = presenter == null ? null : readViewField(presenter, "e");
             TextView title = presenter == null ? null : readTextViewField(presenter, "g");
             Log.w(TAG, "DIAG callback=artist-presenter-constructed class="
                     + (presenter == null ? "null" : presenter.getClass().getName())
@@ -404,14 +405,18 @@ public final class AppleArtistLogoPatch {
             }
         }
 
-        View host = readViewField(presenter, "f");
+        View host = readViewField(presenter, "e");
         TextView title = readTextViewField(presenter, "g");
         String artistName = title == null ? null : title.getText().toString();
-        if (host == null || title == null || artistName == null || artistName.trim().isEmpty()) {
-            Log.w(TAG, "artist header fields not resolved; host=" + (host != null) + ", title=" + (title != null));
+        if (!(host instanceof ViewGroup) || title == null || !isDescendantOf(title, host)
+                || artistName == null || artistName.trim().isEmpty()) {
+            Log.w(TAG, "artist header fields not resolved; rootViewGroup=" + (host instanceof ViewGroup)
+                    + ", title=" + (title != null)
+                    + ", titleInsideRoot=" + (host != null && title != null && isDescendantOf(title, host)));
             return;
         }
-        Log.i(TAG, "artist header captured; titleView=" + title.getClass().getName());
+        Log.i(TAG, "artist header captured; root=" + host.getClass().getName()
+                + ", titleView=" + title.getClass().getName());
 
         synchronized (LOCK) {
             if (generation != routeGeneration || !browseId.equals(activeBrowseId)) {
@@ -498,6 +503,17 @@ public final class AppleArtistLogoPatch {
             // A changed presenter layout must disable the feature, not crash YTM.
         }
         return null;
+    }
+
+    /** True when child is nested anywhere inside ancestor (including direct children). */
+    private static boolean isDescendantOf(View child, View ancestor) {
+        if (child == null || ancestor == null || child == ancestor) return false;
+        ViewParent parent = child.getParent();
+        while (parent != null) {
+            if (parent == ancestor) return true;
+            parent = parent.getParent();
+        }
+        return false;
     }
 
     private static TextView readTextViewField(Object presenter, String fieldName) {
