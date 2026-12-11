@@ -127,6 +127,33 @@ val appleArtistLogoPatch = patch(
             }
         }
 
+        // Trace Ljax.b(Class): the exact method that registers Lanxw with an Ljbq
+        // factory using switch key 5. Reuse the defensive factory trace callbacks here;
+        // the logged object class (Ljax) distinguishes registration from Ljbq.a().
+        ArtistHeaderRegistrationFingerprint.method.apply {
+            addInstruction(
+                0,
+                "invoke-static/range { p0 .. p1 }, " +
+                    "$EXTENSION_CLASS->safeTraceArtistFactoryEntered(Ljava/lang/Object;Ljava/lang/Object;)V"
+            )
+
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+            check(returnIndices.isNotEmpty()) {
+                "Artist header registration method has no RETURN_VOID exit to trace"
+            }
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeTraceArtistFactoryReturned(Ljava/lang/Object;)V"
+                )
+            }
+        }
+
         // Trace both entry and each normal return of the exact factory registered for Lanxw.
         // The return trace reveals whether the factory selected Ljcn or another presenter.
         ArtistHeaderFactoryFingerprint.method.apply {
