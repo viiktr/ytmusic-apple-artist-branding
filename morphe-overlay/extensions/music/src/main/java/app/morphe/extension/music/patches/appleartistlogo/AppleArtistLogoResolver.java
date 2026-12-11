@@ -206,8 +206,9 @@ public final class AppleArtistLogoResolver {
     }
 
     Result parseArtistPage(long id, String page, String html) throws Exception {
-        String marker = "id=\"serialized-server-data\"";
-        int markerAt = html.indexOf(marker);
+        String lowerHtml = html == null ? "" : html.toLowerCase(Locale.ROOT);
+        int markerAt = lowerHtml.indexOf("id=\"serialized-server-data\"");
+        if (markerAt < 0) markerAt = lowerHtml.indexOf("id='serialized-server-data'");
         if (markerAt < 0) {
             lastDiagnostic = "Apple artist page has no serialized-server-data block";
             return null;
@@ -230,23 +231,30 @@ public final class AppleArtistLogoResolver {
             lastDiagnostic = "Apple artist page server-data JSON could not be parsed";
             return null;
         }
-        JSONObject header = findArtistHeader(root);
-        if (header == null) {
-            lastDiagnostic = "Apple page data contains no artistLogo field for this artist";
+        JSONObject logo = findArtistLogoPayload(root);
+        if (logo == null) {
+            lastDiagnostic = "Apple page data contains no usable artistLogo image URL for this artist";
+            return null;
+        }
+        String template = firstString(logo, "url", "src", "template");
+        if (template.isEmpty()) {
+            lastDiagnostic = "Apple artistLogo payload has no image URL";
+            return null;
+        }
+        if (template.startsWith("//")) template = "https:" + template;
+        if (!template.startsWith("https://") && !template.startsWith("http://")) {
+            lastDiagnostic = "Apple artistLogo URL is not an absolute image URL";
             return null;
         }
 
-        JSONObject logo = nestedDictionary(header.optJSONObject("artistLogo"));
-        if (logo == null) {
-            lastDiagnostic = "Apple artistLogo field has no dictionary payload";
-            return null;
-        }
-        String template = logo.optString("url");
-        int width = logo.optInt("width");
-        int height = logo.optInt("height");
-        if (template.isEmpty() || width <= 0 || height <= 0) {
-            lastDiagnostic = "Apple artistLogo payload is missing a valid image URL or dimensions";
-            return null;
+        int width = firstPositiveInt(logo, "width", "pixelWidth");
+        int height = firstPositiveInt(logo, "height", "pixelHeight");
+        // Some Apple page variants publish a logo URL without intrinsic
+        // dimensions. Preserve it with a conservative wordmark ratio instead
+        // of dropping an otherwise valid logo payload.
+        if (width <= 0 || height <= 0) {
+            width = 1200;
+            height = 300;
         }
         String image = template.replace("{w}", "1200")
                 .replace("{h}", String.valueOf(Math.max(1, (int) (1200f * height / width))))
@@ -254,27 +262,77 @@ public final class AppleArtistLogoResolver {
         return new Result(String.valueOf(id), page, image, (float) width / height);
     }
 
-    private JSONObject findArtistHeader(Object node) {
+    /**
+     * Search the serialized Apple page data for an artistLogo property, then
+     * inspect only that property's subtree. Apple has used both a nested
+     * dictionary payload and direct URL-bearing objects across page variants.
+     */
+    private JSONObject findArtistLogoPayload(Object node) {
         if (node instanceof JSONObject) {
             JSONObject object = (JSONObject) node;
-            if (object.has("artistLogo")) return object;
+            JSONObject payload = findLogoObject(object.opt("artistLogo"));
+            if (payload != null) return payload;
             JSONArray names = object.names();
-            if (names != null) for (int i = 0; i < names.length(); i++) {
-                JSONObject found = findArtistHeader(object.opt(names.optString(i)));
-                if (found != null) return found;
+            if (names != null) {
+                for (int i = 0; i < names.length(); i++) {
+                    JSONObject found = findArtistLogoPayload(object.opt(names.optString(i)));
+                    if (found != null) return found;
+                }
             }
         } else if (node instanceof JSONArray) {
             JSONArray array = (JSONArray) node;
             for (int i = 0; i < array.length(); i++) {
-                JSONObject found = findArtistHeader(array.opt(i));
+                JSONObject found = findArtistLogoPayload(array.opt(i));
                 if (found != null) return found;
             }
         }
         return null;
     }
 
-    private JSONObject nestedDictionary(JSONObject object) {
-        return object == null ? null : object.optJSONObject("dictionary");
+    private JSONObject findLogoObject(Object node) {
+        if (node instanceof JSONObject) {
+            JSONObject object = (JSONObject) node;
+            if (!firstString(object, "url", "src", "template").isEmpty()) return object;
+            JSONArray names = object.names();
+            if (names != null) {
+                for (int i = 0; i < names.length(); i++) {
+                    JSONObject found = findLogoObject(object.opt(names.optString(i)));
+                    if (found != null) return found;
+                }
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray array = (JSONArray) node;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject found = findLogoObject(array.opt(i));
+                if (found != null) return found;
+            }
+        } else if (node instanceof String) {
+            String value = ((String) node).trim();
+            if (value.startsWith("https://") || value.startsWith("http://") || value.startsWith("//")) {
+                JSONObject object = new JSONObject();
+                object.put("url", value);
+                return object;
+            }
+        }
+        return null;
+    }
+
+    private String firstString(JSONObject object, String... keys) {
+        if (object == null) return "";
+        for (String key : keys) {
+            String value = object.optString(key, "").trim();
+            if (!value.isEmpty() && !"null".equalsIgnoreCase(value)) return value;
+        }
+        return "";
+    }
+
+    private int firstPositiveInt(JSONObject object, String... keys) {
+        if (object == null) return 0;
+        for (String key : keys) {
+            int value = object.optInt(key, 0);
+            if (value > 0) return value;
+        }
+        return 0;
     }
 
     private String get(String address) throws Exception {
