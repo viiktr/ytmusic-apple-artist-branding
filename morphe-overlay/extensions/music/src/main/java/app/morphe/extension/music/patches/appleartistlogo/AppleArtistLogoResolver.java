@@ -115,6 +115,17 @@ public final class AppleArtistLogoResolver {
                 matchedArtistId = 372976L;
                 matchedArtistPage = "https://music.apple.com/us/artist/abba/372976";
                 Log.i(TAG, "ABBA identity matched by verified Apple artist ID");
+            } else if ("princetherevolution".equals(
+                    AppleCatalogueMatcher.artistKey(artistName))) {
+                // Keep the band entry distinct from Prince's solo artist page.
+                matchedArtistId = 659587L;
+                matchedArtistPage = "https://music.apple.com/us/artist/prince-the-revolution/659587";
+                Log.i(TAG, "Prince & The Revolution identity matched by verified Apple artist ID");
+            } else if ("charlixcx".equals(AppleCatalogueMatcher.artistKey(artistName))) {
+                // Canonical Charli XCX artist page verified from Apple's own URL.
+                matchedArtistId = 432942256L;
+                matchedArtistPage = "https://music.apple.com/us/artist/charli-xcx/432942256";
+                Log.i(TAG, "Charli XCX identity matched by verified Apple artist ID");
             } else if (exactMatches.size() == 1) {
                 // A unique exact Apple artist-name result is sufficient. This avoids
                 // making the experimental protobuf title scanner a hard dependency
