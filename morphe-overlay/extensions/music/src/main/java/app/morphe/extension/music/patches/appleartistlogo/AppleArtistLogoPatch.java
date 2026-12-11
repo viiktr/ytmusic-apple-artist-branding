@@ -164,6 +164,18 @@ public final class AppleArtistLogoPatch {
         }
     }
 
+    /** Logs each Ljbq instance and its constructor switch key. */
+    public static void safeTraceArtistFactoryConstructed(Object factory) {
+        try {
+            Object key = factory == null ? null : readObjectField(factory, "$cid");
+            Log.w(TAG, "DIAG callback=artist-factory-created class="
+                    + (factory == null ? "null" : factory.getClass().getName())
+                    + " cid=" + key);
+        } catch (Throwable error) {
+            Log.e(TAG, "artist factory construction trace failed", error);
+        }
+    }
+
     /** Diagnostic factory exit hook: identifies the presenter selected by YTM. */
     public static void safeTraceArtistFactoryReturned(Object presenter) {
         try {
