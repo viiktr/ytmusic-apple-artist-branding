@@ -1,4 +1,5 @@
 name: Morphe overlay build
+# Rebuild after correcting artist-logo extension imports and route fingerprint.
 
 on:
   push:
