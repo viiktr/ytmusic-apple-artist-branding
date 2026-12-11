@@ -508,10 +508,14 @@ public final class AppleArtistLogoPatch {
         // route callback may be a temporary non-artist destination. The actual
         // identity change is committed by setActiveBrowseId().
         removeActiveLogo();
+        // The hero ImageView can be recycled or moved when YTM switches to a
+        // playlist/player and later reuses the same presenter host. Never trust
+        // that old descendant as the anchor for the returning artist.
+        activeHeroArtwork = null;
         synchronized (LOCK) {
             routeTransitionPending = true;
         }
-        Log.i(TAG, "route transition started; preserving last artist identity until next route ID");
+        Log.i(TAG, "route transition started; preserving artist identity and bitmap, resetting recycled hero anchor");
     }
 
     /** Called immediately after YTM stores the newly parsed route ID. */
@@ -1465,13 +1469,20 @@ public final class AppleArtistLogoPatch {
     private static HeroImageAnchor findHeroImageAnchor(ViewGroup host) {
         View preferred = activeHeroArtwork == null ? null : activeHeroArtwork.get();
         if (preferred != null && preferred instanceof ImageView
+                && preferred.isAttachedToWindow()
                 && preferred.getVisibility() == View.VISIBLE && preferred.getAlpha() > 0.01f
                 && preferred.getWidth() > 0 && preferred.getHeight() > 0
-                && preferred.getParent() instanceof ViewGroup && isDescendantOf(preferred, host)) {
+                && preferred.getParent() instanceof ViewGroup && isDescendantOf(preferred, host)
+                && preferred.getWidth() > host.getWidth() / 3
+                && preferred.getHeight() > host.getHeight() / 4) {
             ViewGroup parent = (ViewGroup) preferred.getParent();
+            Rect visible = new Rect();
             Rect bounds = new Rect(0, 0, preferred.getWidth(), preferred.getHeight());
             parent.offsetDescendantRectToMyCoords(preferred, bounds);
-            if (bounds.intersect(0, 0, parent.getWidth(), parent.getHeight())) {
+            if (preferred.getGlobalVisibleRect(visible)
+                    && bounds.intersect(0, 0, parent.getWidth(), parent.getHeight())
+                    && bounds.width() > parent.getWidth() / 3
+                    && bounds.height() > parent.getHeight() / 4) {
                 return new HeroImageAnchor(parent, preferred, bounds);
             }
         }
@@ -1482,11 +1493,16 @@ public final class AppleArtistLogoPatch {
         for (int index = 0; index < pending.size() && index < 600; index++) {
             View view = pending.get(index);
             if (view instanceof ImageView && view != host
+                    && view.isAttachedToWindow()
                     && view.getVisibility() == View.VISIBLE && view.getAlpha() > 0.01f
-                    && view.getWidth() > 0 && view.getHeight() > 0
-                    && view.getParent() instanceof ViewGroup) {
+                    && view.getWidth() > host.getWidth() / 3
+                    && view.getHeight() > host.getHeight() / 4
+                    && view.getParent() instanceof ViewGroup && isDescendantOf(view, host)) {
                 Rect visible = new Rect();
-                if (view.getGlobalVisibleRect(visible) && visible.width() > 0 && visible.height() > 0) {
+                if (view.getGlobalVisibleRect(visible)
+                        && visible.width() > 0 && visible.height() > 0
+                        && visible.width() > host.getWidth() / 3
+                        && visible.height() > host.getHeight() / 4) {
                     long area = (long) visible.width() * (long) visible.height();
                     if (area > bestArea) {
                         bestImage = view;
@@ -1506,7 +1522,8 @@ public final class AppleArtistLogoPatch {
             ViewGroup imageParent = (ViewGroup) bestImage.getParent();
             Rect bounds = new Rect(0, 0, bestImage.getWidth(), bestImage.getHeight());
             imageParent.offsetDescendantRectToMyCoords(bestImage, bounds);
-            if (bounds.intersect(0, 0, imageParent.getWidth(), imageParent.getHeight())
+            if (isDescendantOf(bestImage, host)
+                    && bounds.intersect(0, 0, imageParent.getWidth(), imageParent.getHeight())
                     && bounds.width() > imageParent.getWidth() / 3
                     && bounds.height() > imageParent.getHeight() / 4) {
                 return new HeroImageAnchor(imageParent, bestImage, bounds);
