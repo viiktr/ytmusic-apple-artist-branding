@@ -515,10 +515,12 @@ public final class AppleArtistLogoPatch {
         Object pendingPresenter = null;
         Object pendingAlternatePresenter = null;
         synchronized (LOCK) {
-            activeBrowseId = isArtistBrowseId(browseId) ? browseId.trim() : null;
+            activeBrowseId = isArtistIdentityKey(browseId) ? browseId.trim() : null;
             setProgress(ARTIST_ID_KEY, activeBrowseId == null
-                    ? "Missing — current route is not a UC artist channel"
-                    : "Detected: " + activeBrowseId);
+                    ? "Missing — current route is not an artist identity"
+                    : (activeBrowseId.startsWith("NAME:")
+                        ? "Using exact artist-name fallback: " + activeBrowseId
+                        : "Detected: " + activeBrowseId));
             activeBrowseResponse = null;
             responseBrowseId = null;
             responseGeneration = 0L;
@@ -755,12 +757,20 @@ public final class AppleArtistLogoPatch {
                         setDiagnosticStatus("Artist channel ID recovered from the matching title/navigation subtree.");
                         setActiveBrowseId(identity.browseId);
                     } else {
-                        setProgress(ARTIST_ID_KEY, "No unique ID beside artist title; scoped="
-                                + identity.artistScopedCount + "; candidates=" + identity.canonicalUrlCount);
-                        setDiagnosticStatus("Artist-title identity scan found no unique channel ID for "
-                                + queuedArtistName + ".");
+                        setProgress(ARTIST_ID_KEY, "No unique UC ID beside artist title; using exact-name fallback.");
+                        setDiagnosticStatus("No UC channel ID was exposed for " + queuedArtistName
+                                + "; trying a unique exact Apple artist-name match instead.");
+                        setActiveBrowseId(artistNameFallbackKey(queuedArtistName, generation));
                     }
                 }));
+            } else {
+                // The presenter callback itself identifies an artist page. When
+                // YTM exposes no UC ID or browse response, use a generation-scoped
+                // name key; Apple lookup still requires a unique exact artist match.
+                setProgress(ARTIST_ID_KEY, "No UC ID or browse response; using exact-name fallback.");
+                setDiagnosticStatus("Artist page detected without a UC ID; trying exact Apple artist name: "
+                        + artistName);
+                setActiveBrowseId(artistNameFallbackKey(artistName, generation));
             }
             return;
         }
@@ -867,8 +877,18 @@ public final class AppleArtistLogoPatch {
 
     private static boolean isArtistBrowseId(String browseId) {
         if (browseId == null) return false;
-        String value = browseId.trim();
-        return value.matches("UC[A-Za-z0-9_-]{22}");
+        return browseId.trim().matches("UC[A-Za-z0-9_-]{22}");
+    }
+
+    /** Internal fallback key; never accepted from YTM route callbacks. */
+    private static boolean isArtistIdentityKey(String value) {
+        return isArtistBrowseId(value)
+                || (value != null && value.trim().matches("NAME:[a-f0-9]+:[0-9]+"));
+    }
+
+    private static String artistNameFallbackKey(String artistName, long generation) {
+        String normalized = artistName == null ? "" : artistName.trim().toLowerCase(java.util.Locale.ROOT);
+        return "NAME:" + Integer.toHexString(normalized.hashCode()) + ":" + generation;
     }
 
     private static Object readObjectField(Object instance, String fieldName) {
