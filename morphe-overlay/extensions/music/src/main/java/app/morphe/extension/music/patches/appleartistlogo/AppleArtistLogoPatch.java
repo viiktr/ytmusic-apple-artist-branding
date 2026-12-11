@@ -803,12 +803,14 @@ public final class AppleArtistLogoPatch {
                 + "; host=" + host.getClass().getSimpleName()
                 + "; titleBounds=" + title.getWidth() + "x" + title.getHeight());
 
+        final BoundHeader currentHeader;
         synchronized (LOCK) {
             if (generation != routeGeneration || !browseId.equals(activeBrowseId)) return;
-            lastBoundHeader = new BoundHeader(
+            currentHeader = new BoundHeader(
                     browseId, generation, new WeakReference<>(host),
                     new WeakReference<>(title), artistName
             );
+            lastBoundHeader = currentHeader;
         }
         ensureHeaderAttachListener(host, generation);
 
@@ -817,12 +819,12 @@ public final class AppleArtistLogoPatch {
         // fresh presenter bind instead of relying exclusively on onViewAttached.
         final Bitmap cachedBitmap;
         synchronized (LOCK) {
-            cachedBitmap = cachedLogoBitmaps.get(artistName.toLowerCase(java.util.Locale.ROOT));
+            cachedBitmap = cachedLogoBitmaps.get(browseId);
         }
         if (cachedBitmap != null) {
             boolean posted = host.post(() -> {
                 if (isCurrentBinding(browseId, generation, host, title)) {
-                    renderLogo(lastBoundHeader, title, cachedBitmap);
+                    renderLogo(currentHeader, title, cachedBitmap);
                 }
             });
             if (posted) {
@@ -868,8 +870,7 @@ public final class AppleArtistLogoPatch {
                         Bitmap cached;
                         synchronized (LOCK) {
                             header = lastBoundHeader;
-                            cached = header == null ? null : cachedLogoBitmaps.get(
-                                    header.artistName.toLowerCase(java.util.Locale.ROOT));
+                            cached = header == null ? null : cachedLogoBitmaps.get(header.browseId);
                         }
                         if (header != null && cached != null) {
                             View headerHost = header.host.get();
@@ -1171,7 +1172,7 @@ public final class AppleArtistLogoPatch {
 
             synchronized (LOCK) {
                 if (header.generation == routeGeneration && header.browseId.equals(activeBrowseId)) {
-                    cachedLogoBitmaps.put(header.artistName.toLowerCase(java.util.Locale.ROOT), bitmap);
+                    cachedLogoBitmaps.put(header.browseId, bitmap);
                     while (cachedLogoBitmaps.size() > 12) {
                         String oldest = cachedLogoBitmaps.keySet().iterator().next();
                         cachedLogoBitmaps.remove(oldest);
