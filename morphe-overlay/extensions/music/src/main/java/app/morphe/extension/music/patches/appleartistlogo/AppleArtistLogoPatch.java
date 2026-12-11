@@ -90,6 +90,10 @@ public final class AppleArtistLogoPatch {
     private static String responseBrowseId;
     private static long responseGeneration;
     private static long responseSequence;
+    // Route metadata is cleared before YTM publishes the next route ID. Keep the
+    // previous artist identity/cache during that gap so player/playlist detours
+    // do not destroy the state needed when the artist page is revisited.
+    private static boolean routeTransitionPending;
     // YTM can bind browse data/header before the route ID is published.
     // Keep only callbacks observed after route-clear and replay them at route-set.
     private static WeakReference<Object> pendingBrowseResponse;
@@ -498,39 +502,47 @@ public final class AppleArtistLogoPatch {
 
     /** Called at the beginning of each YTM route metadata update. */
     public static void clearActiveBrowseId() {
+        // This hook runs at the start of *every* YTM route metadata update,
+        // including transitions to the mini-player/full player and playlists.
+        // Do not discard the artist identity or decoded logo here: the next
+        // route callback may be a temporary non-artist destination. The actual
+        // identity change is committed by setActiveBrowseId().
         removeActiveLogo();
         synchronized (LOCK) {
-            routeGeneration++;
-            activeBrowseId = null;
-            lastBoundHeader = null;
-            activeBrowseResponse = null;
-            responseBrowseId = null;
-            responseGeneration = 0L;
-            responseSequence++;
-            pendingBrowseResponse = null;
-            pendingArtistPresenter = null;
-            pendingAlternateArtistPresenter = null;
-            activeCatalogueTitles = Collections.emptyList();
-            catalogueExtractionPending = false;
-            lookupGeneration = -1L;
+            routeTransitionPending = true;
         }
+        Log.i(TAG, "route transition started; preserving last artist identity until next route ID");
     }
 
     /** Called immediately after YTM stores the newly parsed route ID. */
     public static void setActiveBrowseId(String browseId) {
         final String nextBrowseId = isArtistIdentityKey(browseId) ? browseId.trim() : null;
 
-        // YTM can publish the same artist identity more than once during a
-        // player/playlist round-trip. Treat that as an idempotent route signal:
-        // clearing the active overlay here would erase a valid logo even though
-        // neither the artist nor the presenter route actually changed.
+        // A non-artist destination (player, playlist, library, etc.) is a
+        // temporary detour. Keep the last artist identity so returning to that
+        // same artist can reuse its bitmap and header binding.
+        if (nextBrowseId == null) {
+            synchronized (LOCK) { routeTransitionPending = true; }
+            Log.i(TAG, "non-artist route; preserving last artist identity and cached wordmark");
+            return;
+        }
+
         final BoundHeader existingHeader;
         final Bitmap existingBitmap;
         final long existingGeneration;
         final boolean existingLogoVisible;
+        final Object pendingPresenter;
+        final Object pendingAlternatePresenter;
         synchronized (LOCK) {
-            if (nextBrowseId != null && nextBrowseId.equals(activeBrowseId)
-                    && lastBoundHeader != null
+            boolean sameArtist = nextBrowseId.equals(activeBrowseId);
+            routeTransitionPending = false;
+            pendingPresenter = pendingArtistPresenter == null ? null : pendingArtistPresenter.get();
+            pendingAlternatePresenter = pendingAlternateArtistPresenter == null
+                    ? null : pendingAlternateArtistPresenter.get();
+            pendingArtistPresenter = null;
+            pendingAlternateArtistPresenter = null;
+
+            if (sameArtist && lastBoundHeader != null
                     && lastBoundHeader.generation == routeGeneration) {
                 existingHeader = lastBoundHeader;
                 existingBitmap = cachedLogoBitmaps.get(artistBitmapCacheKey(lastBoundHeader.artistName));
@@ -543,9 +555,14 @@ public final class AppleArtistLogoPatch {
                 existingLogoVisible = false;
             }
         }
+
         if (existingHeader != null) {
-            Log.i(TAG, "duplicate artist route identity; preserving current logo and presenter binding");
-            if (!existingLogoVisible) {
+            Log.i(TAG, "same artist route restored; preserving cached logo and refreshing presenter binding");
+            // Do not replay a response captured while the user was on a playlist
+            // or player screen as though it were the artist's catalogue response.
+            if (pendingPresenter != null) onArtistHeaderBound(pendingPresenter);
+            if (pendingAlternatePresenter != null) safeOnAlternateArtistHeaderBound(pendingAlternatePresenter);
+            if (pendingPresenter == null && pendingAlternatePresenter == null && !existingLogoVisible) {
                 if (existingBitmap != null) renderBitmapOnCurrentHeader(existingHeader, existingBitmap);
                 else maybeResolveAndRender(existingGeneration);
             }
@@ -554,36 +571,29 @@ public final class AppleArtistLogoPatch {
 
         removeActiveLogo();
         Object pendingResponse = null;
-        Object pendingPresenter = null;
-        Object pendingAlternatePresenter = null;
         synchronized (LOCK) {
+            // Advance the generation only for a genuine artist identity change,
+            // not for the transient clear/set pair around player navigation.
+            routeGeneration++;
             activeBrowseId = nextBrowseId;
+            lastBoundHeader = null;
             activeHeroArtwork = null;
-            setProgress(ARTIST_ID_KEY, activeBrowseId == null
-                    ? "Missing — current route is not an artist identity"
-                    : (activeBrowseId.startsWith("NAME:")
-                        ? "Using exact artist-name fallback: " + activeBrowseId
-                        : "Detected: " + activeBrowseId));
+            setProgress(ARTIST_ID_KEY, activeBrowseId.startsWith("NAME:")
+                    ? "Using exact artist-name fallback: " + activeBrowseId
+                    : "Detected: " + activeBrowseId);
             activeBrowseResponse = null;
             responseBrowseId = null;
             responseGeneration = 0L;
             responseSequence++;
             activeCatalogueTitles = Collections.emptyList();
+            catalogueExtractionPending = false;
             lookupGeneration = -1L;
-            if (activeBrowseId != null) {
-                pendingResponse = pendingBrowseResponse == null ? null : pendingBrowseResponse.get();
-                pendingPresenter = pendingArtistPresenter == null ? null : pendingArtistPresenter.get();
-                pendingAlternatePresenter = pendingAlternateArtistPresenter == null ? null : pendingAlternateArtistPresenter.get();
-            }
+            pendingResponse = pendingBrowseResponse == null ? null : pendingBrowseResponse.get();
             pendingBrowseResponse = null;
-            pendingArtistPresenter = null;
-            pendingAlternateArtistPresenter = null;
-            // clear+publish are one route event; do not advance generation twice.
-            Log.i(TAG, "route captured: artist=" + (activeBrowseId != null)
+            Log.i(TAG, "new artist identity captured: " + activeBrowseId
                     + ", replayBrowse=" + (pendingResponse != null)
                     + ", replayHeader=" + (pendingPresenter != null));
         }
-        // Re-run callbacks outside LOCK now that the route identity is available.
         if (pendingResponse != null) onBrowseResponseBound(pendingResponse);
         if (pendingPresenter != null) onArtistHeaderBound(pendingPresenter);
         if (pendingAlternatePresenter != null) safeOnAlternateArtistHeaderBound(pendingAlternatePresenter);
@@ -603,7 +613,7 @@ public final class AppleArtistLogoPatch {
         final long generation;
         final long sequence;
         synchronized (LOCK) {
-            if (activeBrowseId == null) {
+            if (routeTransitionPending || activeBrowseId == null) {
                 // The page-event route is often only FEmusic_library_landing.
                 // Keep the response and inspect its canonical URL for the actual
                 // artist channel ID; do not mistake related-artist UC IDs for it.
@@ -617,7 +627,7 @@ public final class AppleArtistLogoPatch {
                     boolean stillCurrent;
                     synchronized (LOCK) {
                         stillCurrent = generation == routeGeneration
-                                && activeBrowseId == null
+                                && (routeTransitionPending || activeBrowseId == null)
                                 && pendingBrowseResponse != null
                                 && pendingBrowseResponse.get() == responseWrapper;
                     }
@@ -631,7 +641,8 @@ public final class AppleArtistLogoPatch {
                                 + identity.browseId);
                         setDiagnosticStatus("Artist ID recovered from browse response canonical URL.");
                         synchronized (LOCK) {
-                            if (generation != routeGeneration || activeBrowseId != null) return;
+                            if (generation != routeGeneration
+                                    || (!routeTransitionPending && activeBrowseId != null)) return;
                             // Ensure setActiveBrowseId replays this exact root response.
                             pendingBrowseResponse = new WeakReference<>(responseWrapper);
                         }
@@ -767,6 +778,7 @@ public final class AppleArtistLogoPatch {
         final String browseId;
         final long generation;
         final Object queuedResponse;
+        final boolean waitingForRoute;
         String artistName = title.getText().toString().trim();
         // Prefer the independently verified Justice cross-service identity even
         // when YTM has already published a different or recommendation-derived UC ID.
@@ -782,13 +794,18 @@ public final class AppleArtistLogoPatch {
         synchronized (LOCK) {
             browseId = activeBrowseId;
             generation = routeGeneration;
-            if (browseId == null) {
+            waitingForRoute = routeTransitionPending;
+            if (browseId == null || waitingForRoute) {
                 if ("Ljcc".equals(source)) pendingAlternateArtistPresenter = new WeakReference<>(presenter);
                 else pendingArtistPresenter = new WeakReference<>(presenter);
                 queuedResponse = pendingBrowseResponse == null ? null : pendingBrowseResponse.get();
             } else {
                 queuedResponse = null;
             }
+        }
+        if (waitingForRoute) {
+            setDiagnosticStatus(source + " header queued until YTM publishes the destination artist route.");
+            return;
         }
         if (browseId == null) {
             setDiagnosticStatus(source + " header queued: resolving channel ID against exact artist title.");
