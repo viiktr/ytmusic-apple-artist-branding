@@ -7,9 +7,9 @@ package app.morphe.extension.music.patches.appleartistlogo;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.util.Log;
 import android.view.View;
@@ -996,19 +996,29 @@ public final class AppleArtistLogoPatch {
         }
     }
 
-    /** Overlay the wordmark in the title's position, strictly inside the verified hero host. */
+    /**
+     * Render into the exact parent of the presenter-bound artist title.
+     *
+     * The overlay now shares the title's immediate parent, so Android applies
+     * the same ancestor scrolling, scaling and collapsing-header transforms to
+     * both. This avoids reconstructing coordinates in the distant hero host.
+     */
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
         View hostView = header.host.get();
-        // Lizx.f is the artist immersive header's header_info_container. Anchor
-        // to that FrameLayout, not title.getParent(): the latter can be a nested
-        // mini-player or compact-title container when duplicate text is selected.
         if (!(hostView instanceof ViewGroup) || !isDescendantOf(title, hostView)) {
-            Log.w(TAG, "logo placement skipped: title is not inside the presenter hero host");
-            setDiagnosticStatus("Image loaded, but title is outside the presenter hero host.");
+            Log.w(TAG, "logo placement skipped: presenter title is outside its hero host");
+            setDiagnosticStatus("Image loaded, but presenter title is outside its hero host.");
             releaseLookup(header.generation);
             return;
         }
-        ViewGroup overlayHost = (ViewGroup) hostView;
+
+        ViewParent rawParent = title.getParent();
+        if (!(rawParent instanceof ViewGroup)) {
+            setDiagnosticStatus("Image loaded, but artist title has no ViewGroup parent.");
+            releaseLookup(header.generation);
+            return;
+        }
+        ViewGroup titleParent = (ViewGroup) rawParent;
 
         ImageView image = new ImageView(title.getContext());
         image.setImageDrawable(new BitmapDrawable(title.getResources(), bitmap));
@@ -1018,104 +1028,69 @@ public final class AppleArtistLogoPatch {
         image.setClickable(false);
 
         Runnable place = () -> {
-            // The title can be rebound while its first layout pass is pending.
-            // Re-check the route and presenter binding on the UI thread.
             if (!isArtistLogosEnabled()
                     || !isCurrentBinding(header.browseId, header.generation, hostView, title)
-                    || title.getParent() == null
+                    || title.getParent() != titleParent
                     || title.getWidth() <= 0 || title.getHeight() <= 0
-                    || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) {
-                Log.w(TAG, "logo placement skipped: header is no longer ready");
-                setDiagnosticStatus("Image loaded, but title/overlay dimensions or binding were not ready.");
+                    || titleParent.getWidth() <= 0 || titleParent.getHeight() <= 0) {
+                Log.w(TAG, "logo placement skipped: title binding or parent is not ready");
+                setDiagnosticStatus("Image loaded, but title/parent dimensions or binding were not ready.");
                 releaseLookup(header.generation);
                 return;
             }
 
-            // ViewGroupOverlay uses the host's local coordinate space. Map the
-            // selected title's own drawing rect through the actual descendant view
-            // hierarchy (including ancestor matrices/transforms), rather than
-            // subtracting screen positions. Screen-coordinate subtraction is wrong
-            // when the immersive header or an ancestor is scaled/transformed.
-            // offsetDescendantRectToMyCoords only accounts for offsets/scroll;
-            // it does not apply scale/translation/rotation matrices from the
-            // collapsing immersive-header hierarchy. Map the real view matrix
-            // chain so the replacement stays on the title rather than drifting
-            // onto the artist portrait as the hero collapses.
-            RectF titleBounds = new RectF(0f, 0f, title.getWidth(), title.getHeight());
-            if (!mapDescendantRectToAncestor(title, overlayHost, titleBounds)) {
-                Log.w(TAG, "logo discarded: could not map title into hero overlay coordinates");
-                setDiagnosticStatus("Image loaded, but title-to-hero coordinate mapping failed.");
+            // ViewGroupOverlay coordinates are local to titleParent. Only the
+            // title's own matrix and its immediate layout offset are required;
+            // all ancestor transforms are then inherited naturally by the overlay.
+            RectF bounds = new RectF(0f, 0f, title.getWidth(), title.getHeight());
+            title.getMatrix().mapRect(bounds);
+            bounds.offset(title.getLeft() - titleParent.getScrollX(),
+                    title.getTop() - titleParent.getScrollY());
+            if (!bounds.intersect(0f, 0f, titleParent.getWidth(), titleParent.getHeight())
+                    || bounds.width() <= 0f || bounds.height() <= 0f) {
+                setDiagnosticStatus("Image loaded, but title has no visible bounds in its immediate parent.");
                 releaseLookup(header.generation);
                 return;
             }
-            if (!titleBounds.intersect(0f, 0f, overlayHost.getWidth(), overlayHost.getHeight())
-                    || titleBounds.width() <= 0f || titleBounds.height() <= 0f) {
-                Log.w(TAG, "logo discarded: selected hero title has no bounds inside overlay host");
-                setDiagnosticStatus("Image loaded, but selected hero title is outside the overlay host.");
-                releaseLookup(header.generation);
-                return;
-            }
-            int left = (int) Math.floor(titleBounds.left);
-            int top = (int) Math.floor(titleBounds.top);
-            int right = (int) Math.ceil(titleBounds.right);
-            int bottom = (int) Math.ceil(titleBounds.bottom);
-            Log.w(TAG, "DIAG logo-bounds artist=" + header.artistName
-                    + " title=" + title.getClass().getName()
-                    + " mapped=" + titleBounds.toString()
-                    + " screenY=" + screenY(title)
-                    + " host=" + overlayHost.getWidth() + "x" + overlayHost.getHeight());
+
+            int left = (int) Math.floor(bounds.left);
+            int top = (int) Math.floor(bounds.top);
+            int right = (int) Math.ceil(bounds.right);
+            int bottom = (int) Math.ceil(bounds.bottom);
             image.layout(left, top, right, bottom);
-            overlayHost.getOverlay().add(image);
+            titleParent.getOverlay().add(image);
             title.setVisibility(View.INVISIBLE);
+
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
-            activeLogoParent = new WeakReference<>(overlayHost);
-            setProgress(DISPLAY_KEY, "Displayed successfully");
-            setDiagnosticStatus("Displayed Apple artist logo: " + header.artistName);
+            activeLogoParent = new WeakReference<>(titleParent);
+            setProgress(DISPLAY_KEY, "Displayed in title-parent overlay");
+            setDiagnosticStatus("Displayed Apple artist logo in title parent: " + header.artistName
+                    + "; bounds=" + bounds + "; parent=" + titleParent.getClass().getName());
+            Log.w(TAG, "DIAG title-parent-overlay artist=" + header.artistName
+                    + " bounds=" + bounds + " parent=" + titleParent.getClass().getName());
         };
+
         if (title.getWidth() > 0 && title.getHeight() > 0
-                && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) {
+                && titleParent.getWidth() > 0 && titleParent.getHeight() > 0) {
             place.run();
             return;
         }
 
-        // A single post is not a layout guarantee: the next queue turn can still
-        // precede measure/layout. Wait for the actual title bounds instead of
-        // abandoning a successful Apple lookup before the header is laid out.
         final View.OnLayoutChangeListener[] listener = new View.OnLayoutChangeListener[1];
         listener[0] = (view, left, top, right, bottom,
                        oldLeft, oldTop, oldRight, oldBottom) -> {
             if (title.getWidth() <= 0 || title.getHeight() <= 0
-                    || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) return;
+                    || titleParent.getWidth() <= 0 || titleParent.getHeight() <= 0) return;
             title.removeOnLayoutChangeListener(listener[0]);
             place.run();
         };
         title.addOnLayoutChangeListener(listener[0]);
         if (title.getWidth() > 0 && title.getHeight() > 0
-                && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) {
+                && titleParent.getWidth() > 0 && titleParent.getHeight() > 0) {
             title.removeOnLayoutChangeListener(listener[0]);
             place.run();
         }
-    }
-
-    /**
-     * Maps a descendant's local rectangle into an ancestor's local coordinates,
-     * applying each intermediate View matrix as well as layout offsets and scroll.
-     */
-    private static boolean mapDescendantRectToAncestor(View descendant, ViewGroup ancestor, RectF rect) {
-        if (descendant == null || ancestor == null || rect == null) return false;
-        View current = descendant;
-        while (current != ancestor) {
-            ViewParent parent = current.getParent();
-            if (!(parent instanceof ViewGroup)) return false;
-            Matrix matrix = current.getMatrix();
-            matrix.mapRect(rect);
-            ViewGroup parentGroup = (ViewGroup) parent;
-            rect.offset(current.getLeft() - parentGroup.getScrollX(),
-                    current.getTop() - parentGroup.getScrollY());
-            current = parentGroup;
-        }
-        return true;
     }
 
     private static void removeActiveLogo() {
