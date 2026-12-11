@@ -108,7 +108,7 @@ final class ArtistCatalogueIntrospector {
                     try {
                         field.setAccessible(true);
                         Object child = field.get(value);
-                        String readable = readableString(child);
+                        String readable = readableString(child, state);
                         if (readable != null) {
                             String text = readable.trim();
                             if (!text.isEmpty()) {
@@ -179,19 +179,33 @@ final class ArtistCatalogueIntrospector {
                 || name.startsWith("dalvik.") || name.startsWith("libcore.");
     }
 
-    private static String readableString(Object value) {
+    private static String readableString(Object value, State state) {
         if (value instanceof CharSequence) return value.toString();
         if (value == null) return null;
         String name = value.getClass().getName();
-        if ("com.google.protobuf.ByteString".equals(name) || name.endsWith(".ByteString")) {
+        // GeneratedMessageLite stores proto `string`/`bytes` values in concrete
+        // subclasses such as ByteString$LiteralByteString and
+        // ByteString$BoundedByteString. Checking only the abstract base class
+        // misses those IDs entirely, so the catalogue scanner never sees the
+        // videoId/playlistId evidence needed to associate a title with a row.
+        if (isByteString(name)) {
             try {
                 Object decoded = value.getClass().getMethod("toStringUtf8").invoke(value);
-                return decoded instanceof String ? (String) decoded : null;
+                if (decoded instanceof String) {
+                    state.byteStringsDecoded++;
+                    return (String) decoded;
+                }
             } catch (Throwable ignored) {
                 return null;
             }
         }
         return null;
+    }
+
+    private static boolean isByteString(String className) {
+        return "com.google.protobuf.ByteString".equals(className)
+                || className.startsWith("com.google.protobuf.ByteString$")
+                || className.endsWith(".ByteString");
     }
 
     private static boolean isPlausibleTrackTitle(String value) {
@@ -213,6 +227,7 @@ final class ArtistCatalogueIntrospector {
         int wrapperObjects;
         int inaccessibleFields;
         int catalogueIdBranches;
+        int byteStringsDecoded;
         final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
         final LinkedHashSet<String> titles = new LinkedHashSet<>();
     }
