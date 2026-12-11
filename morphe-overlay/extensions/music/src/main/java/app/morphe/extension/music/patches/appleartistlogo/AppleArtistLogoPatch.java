@@ -801,16 +801,17 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // Convert the title's drawing bounds into the exact coordinate
-            // space used by this ViewGroupOverlay. Unlike getX()/getY(), this
-            // also accounts for the parent's scroll offset and view transforms.
-            android.graphics.Rect titleBounds = new android.graphics.Rect();
-            title.getDrawingRect(titleBounds);
-            overlayHost.offsetDescendantRectToMyCoords(title, titleBounds);
-            int left = titleBounds.left;
-            int top = titleBounds.top;
-            int right = titleBounds.right;
-            int bottom = titleBounds.bottom;
+            // Preserve the coordinate conversion from the confirmed v0.1.155
+            // renderer: both locations are measured in screen coordinates, then
+            // translated into the ViewGroupOverlay host's local coordinate space.
+            int[] hostLocation = new int[2];
+            int[] titleLocation = new int[2];
+            overlayHost.getLocationOnScreen(hostLocation);
+            title.getLocationOnScreen(titleLocation);
+            int left = titleLocation[0] - hostLocation[0];
+            int top = titleLocation[1] - hostLocation[1];
+            int right = left + title.getWidth();
+            int bottom = top + title.getHeight();
 
             if (right <= 0 || bottom <= 0 || left >= overlayHost.getWidth()
                     || top >= overlayHost.getHeight()) {
