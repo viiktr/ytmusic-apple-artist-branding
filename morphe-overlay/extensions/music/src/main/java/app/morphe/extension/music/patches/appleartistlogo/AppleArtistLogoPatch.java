@@ -85,6 +85,7 @@ public final class AppleArtistLogoPatch {
     // Keep only callbacks observed after route-clear and replay them at route-set.
     private static WeakReference<Object> pendingBrowseResponse;
     private static WeakReference<Object> pendingArtistPresenter;
+    private static WeakReference<Object> pendingAlternateArtistPresenter;
     private static List<String> activeCatalogueTitles = Collections.emptyList();
     // Prevent an early presenter bind from resolving before track-title evidence arrives.
     private static boolean catalogueExtractionPending;
@@ -278,21 +279,28 @@ public final class AppleArtistLogoPatch {
         return diagnosticStatus;
     }
 
+    /** Entry trace for the alternate Ljcc presenter. */
+    public static void safeTraceAlternateArtistHeaderEntered(Object presenter) {
+        setDiagnosticStatus("Ljcc alternate header entered: "
+                + (presenter == null ? "null" : presenter.getClass().getName()));
+    }
+
     /**
-     * Diagnostic-only inspection of Ljcc. Do not feed discovered fields into
-     * the renderer until the actual title and overlay host have been verified.
+     * Resolve the alternate presenter fields at runtime, then send the discovered
+     * views through the same route/lookup/overlay pipeline used by Ljcn.
      */
-    public static void safeTraceAlternateHeaderBound(Object presenter) {
+    public static void safeOnAlternateArtistHeaderBound(Object presenter) {
+        if (presenter == null) {
+            setDiagnosticStatus("error: Ljcc presenter is null.");
+            return;
+        }
         try {
-            if (presenter == null) {
-                setDiagnosticStatus("Ljcc alternate header: presenter is null.");
-                return;
-            }
-            StringBuilder details = new StringBuilder();
-            TextView bestTitle = null;
-            String bestTitleField = null;
-            ViewGroup bestHost = null;
-            String bestHostField = null;
+            ViewGroup host = null;
+            TextView title = null;
+            String hostField = null;
+            String titleField = null;
+            int bestChildren = -1;
+            float bestTextSize = -1f;
             Class<?> type = presenter.getClass();
             while (type != null && type != Object.class) {
                 for (Field field : type.getDeclaredFields()) {
@@ -300,51 +308,47 @@ public final class AppleArtistLogoPatch {
                     try {
                         field.setAccessible(true);
                         Object value = field.get(presenter);
-                        if (value instanceof TextView) {
+                        if (value instanceof ViewGroup) {
+                            ViewGroup candidate = (ViewGroup) value;
+                            if (candidate.getChildCount() > bestChildren) {
+                                host = candidate;
+                                hostField = field.getName();
+                                bestChildren = candidate.getChildCount();
+                            }
+                        } else if (value instanceof TextView) {
                             TextView candidate = (TextView) value;
                             CharSequence text = candidate.getText();
-                            if (text != null && text.toString().trim().length() > 0) {
-                                int[] xy = new int[2];
-                                candidate.getLocationOnScreen(xy);
-                                if (details.length() < 1300) {
-                                    details.append(" title[").append(field.getName()).append("]=")
-                                            .append(text.toString().replace('\n', ' '))
-                                            .append(" bounds=").append(xy[0]).append(",").append(xy[1])
-                                            .append(" ").append(candidate.getWidth()).append("x")
-                                            .append(candidate.getHeight()).append(";");
-                                }
-                                if (bestTitle == null || candidate.getTextSize() > bestTitle.getTextSize()) {
-                                    bestTitle = candidate;
-                                    bestTitleField = field.getName();
-                                }
-                            }
-                        } else if (value instanceof ViewGroup) {
-                            ViewGroup candidate = (ViewGroup) value;
-                            if (bestHost == null || candidate.getChildCount() > bestHost.getChildCount()) {
-                                bestHost = candidate;
-                                bestHostField = field.getName();
+                            if (text != null && text.toString().trim().length() > 0
+                                    && candidate.getTextSize() > bestTextSize) {
+                                title = candidate;
+                                titleField = field.getName();
+                                bestTextSize = candidate.getTextSize();
                             }
                         }
                     } catch (Throwable ignored) {
-                        // A field may be inaccessible or not initialized yet.
+                        // Obfuscated presenter fields may be inaccessible or not initialized.
                     }
                 }
                 type = type.getSuperclass();
             }
-            String status = "Ljcc alternate header: class=" + presenter.getClass().getName()
-                    + "; titleField=" + bestTitleField
-                    + "; title=" + (bestTitle == null ? "missing" : bestTitle.getText())
-                    + "; titleBounds=" + (bestTitle == null ? "n/a"
-                        : bestTitle.getWidth() + "x" + bestTitle.getHeight())
-                    + "; hostField=" + bestHostField
-                    + "; host=" + (bestHost == null ? "missing"
-                        : bestHost.getClass().getSimpleName() + " children=" + bestHost.getChildCount())
-                    + "; candidates=" + details;
-            setDiagnosticStatus(status);
+            if (host == null || title == null) {
+                setDiagnosticStatus("Ljcc header unresolved: host=" + (host != null)
+                        + ", title=" + (title != null) + ", class=" + presenter.getClass().getName());
+                return;
+            }
+            setDiagnosticStatus("Ljcc header resolved: titleField=" + titleField
+                    + ", artist=" + title.getText() + ", hostField=" + hostField
+                    + ", children=" + host.getChildCount());
+            bindResolvedHeaderViews(presenter, host, title, "Ljcc");
         } catch (Throwable error) {
-            setDiagnosticStatus("Ljcc alternate header inspection failed: " + error.getClass().getSimpleName());
-            Log.e(TAG, "alternate header inspection failed", error);
+            setDiagnosticStatus("error: Ljcc header " + error.getClass().getSimpleName());
+            Log.e(TAG, "alternate artist-header callback failed", error);
         }
+    }
+
+    /** Retained diagnostic entry point for older test builds. */
+    public static void safeTraceAlternateHeaderBound(Object presenter) {
+        safeOnAlternateArtistHeaderBound(presenter);
     }
 
     public static void safeOnArtistHeaderBound(Object presenter) {
@@ -368,6 +372,7 @@ public final class AppleArtistLogoPatch {
             responseSequence++;
             pendingBrowseResponse = null;
             pendingArtistPresenter = null;
+            pendingAlternateArtistPresenter = null;
             activeCatalogueTitles = Collections.emptyList();
             catalogueExtractionPending = false;
             lookupGeneration = -1L;
@@ -379,6 +384,7 @@ public final class AppleArtistLogoPatch {
         removeActiveLogo();
         Object pendingResponse = null;
         Object pendingPresenter = null;
+        Object pendingAlternatePresenter = null;
         synchronized (LOCK) {
             activeBrowseId = isArtistBrowseId(browseId) ? browseId.trim() : null;
             activeBrowseResponse = null;
@@ -390,9 +396,11 @@ public final class AppleArtistLogoPatch {
             if (activeBrowseId != null) {
                 pendingResponse = pendingBrowseResponse == null ? null : pendingBrowseResponse.get();
                 pendingPresenter = pendingArtistPresenter == null ? null : pendingArtistPresenter.get();
+                pendingAlternatePresenter = pendingAlternateArtistPresenter == null ? null : pendingAlternateArtistPresenter.get();
             }
             pendingBrowseResponse = null;
             pendingArtistPresenter = null;
+            pendingAlternateArtistPresenter = null;
             // clear+publish are one route event; do not advance generation twice.
             Log.i(TAG, "route captured: artist=" + (activeBrowseId != null)
                     + ", replayBrowse=" + (pendingResponse != null)
@@ -401,6 +409,7 @@ public final class AppleArtistLogoPatch {
         // Re-run callbacks outside LOCK now that the route identity is available.
         if (pendingResponse != null) onBrowseResponseBound(pendingResponse);
         if (pendingPresenter != null) onArtistHeaderBound(pendingPresenter);
+        if (pendingAlternatePresenter != null) safeOnAlternateArtistHeaderBound(pendingAlternatePresenter);
     }
 
     /**
@@ -489,6 +498,20 @@ public final class AppleArtistLogoPatch {
 
     private static void onArtistHeaderBound(Object presenter, String titleField) {
         if (presenter == null) return;
+        View host = readViewField(presenter, "f");
+        TextView title = readTextViewField(presenter, titleField);
+        if (host instanceof ViewGroup) dumpHeaderTextViews((ViewGroup) host);
+        bindResolvedHeaderViews(presenter, host, title, "Ljcn");
+    }
+
+    /** Shared binding path; both presenter variants retain the existing overlay renderer. */
+    private static void bindResolvedHeaderViews(Object presenter, View host, TextView title, String source) {
+        if (presenter == null || !(host instanceof ViewGroup) || title == null
+                || title.getText() == null || title.getText().toString().trim().isEmpty()) {
+            setDiagnosticStatus(source + " header fields unresolved: host="
+                    + (host instanceof ViewGroup) + ", title=" + (title != null));
+            return;
+        }
 
         final String browseId;
         final long generation;
@@ -496,49 +519,25 @@ public final class AppleArtistLogoPatch {
             browseId = activeBrowseId;
             generation = routeGeneration;
             if (browseId == null) {
-                pendingArtistPresenter = new WeakReference<>(presenter);
-                Log.w(TAG, "artist header queued: route ID not published yet");
+                if ("Ljcc".equals(source)) pendingAlternateArtistPresenter = new WeakReference<>(presenter);
+                else pendingArtistPresenter = new WeakReference<>(presenter);
+                setDiagnosticStatus(source + " header queued: waiting for route ID.");
                 return;
             }
         }
 
-        View host = readViewField(presenter, "f");
-        if (host instanceof ViewGroup) dumpHeaderTextViews((ViewGroup) host);
-        TextView fieldTitle = readTextViewField(presenter, titleField);
-        String artistName = fieldTitle == null ? null : fieldTitle.getText().toString();
-        if (!(host instanceof ViewGroup) || artistName == null || artistName.trim().isEmpty()) {
-            Log.w(TAG, "artist header fields not resolved; rootViewGroup=" + (host instanceof ViewGroup)
-                    + ", fieldTitle=" + (fieldTitle != null));
-            return;
-        }
-        // The target-version presenter field is the actual artist title TextView.
-        // It is not guaranteed to be a descendant of header_info_container (the hero
-        // overlay host), so do not search only that host's subtree for a duplicate.
-        // renderLogo converts the title's screen coordinates into host-local coordinates.
-        TextView title = fieldTitle;
-        if (title == null) {
-            Log.w(TAG, "artist header title field is not a TextView; field=" + titleField);
-            return;
-        }
-        // Presenter binding normally happens before Android's first layout pass.
-        // Capture the real title now; rendering waits for its measured bounds below.
-        Log.i(TAG, "artist header captured; root=" + host.getClass().getName()
+        String artistName = title.getText().toString().trim();
+        Log.i(TAG, source + " artist header captured; root=" + host.getClass().getName()
                 + ", titleView=" + title.getClass().getName());
-        setDiagnosticStatus("Ljcn header found: artist=" + artistName.trim()
+        setDiagnosticStatus(source + " header found: artist=" + artistName
                 + "; host=" + host.getClass().getSimpleName()
-                + "; titleField=" + titleField
                 + "; titleBounds=" + title.getWidth() + "x" + title.getHeight());
 
         synchronized (LOCK) {
-            if (generation != routeGeneration || !browseId.equals(activeBrowseId)) {
-                return;
-            }
+            if (generation != routeGeneration || !browseId.equals(activeBrowseId)) return;
             lastBoundHeader = new BoundHeader(
-                    browseId,
-                    generation,
-                    new WeakReference<>(host),
-                    new WeakReference<>(title),
-                    artistName.trim()
+                    browseId, generation, new WeakReference<>(host),
+                    new WeakReference<>(title), artistName
             );
         }
         maybeResolveAndRender(generation);
@@ -724,6 +723,7 @@ public final class AppleArtistLogoPatch {
      */
     private static void maybeResolveAndRender(long generation) {
         if (!isArtistLogosEnabled()) {
+            setDiagnosticStatus("Artist logos disabled in Appearance settings.");
             Log.i(TAG, "resolve gate: feature disabled");
             return;
         }
@@ -739,8 +739,6 @@ public final class AppleArtistLogoPatch {
                 gate = "artist header not captured";
             } else if (lastBoundHeader.generation != generation) {
                 gate = "artist header belongs to another route";
-            } else if (catalogueExtractionPending) {
-                gate = "artist catalogue extraction pending";
             } else if (lookupGeneration == generation) {
                 gate = "lookup already started for route";
             } else {
@@ -845,6 +843,7 @@ public final class AppleArtistLogoPatch {
         try {
             task.run();
         } catch (Throwable error) {
+            setDiagnosticStatus("error: background task " + error.getClass().getSimpleName());
             Log.e(TAG, "background artist-logo task failed", error);
         }
     }
