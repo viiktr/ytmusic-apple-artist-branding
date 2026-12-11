@@ -782,7 +782,8 @@ public final class AppleArtistLogoPatch {
         }
         ensureHeaderAttachListener(host, generation);
         host.post(() -> {
-            if (isCurrentBinding(browseId, generation, host, title)) {
+            if (isCurrentBinding(browseId, generation, host, title)
+                    && (activeLogoView == null || activeLogoView.get() == null)) {
                 title.setVisibility(View.VISIBLE);
                 setArtistTitleVisibility(host, artistName, View.VISIBLE);
             }
