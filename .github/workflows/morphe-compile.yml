@@ -243,8 +243,12 @@ jobs:
           if screen.attrib.get("key") != "morphe_appearance_screen":
               raise SystemExit("ERROR: artist-logo switch is not targeted at Morphe Appearance")
           preferences = list(screen)
-          if len(preferences) != 1 or preferences[0].attrib.get("{http://schemas.android.com/apk/res/android}key") != "morphe_apple_artist_logos_enabled":
+          android_key = "{http://schemas.android.com/apk/res/android}key"
+          keys = [item.attrib.get(android_key) for item in preferences]
+          if keys.count("morphe_apple_artist_logos_enabled") != 1:
               raise SystemExit("ERROR: expected exactly one Apple artist-logo switch")
+          if keys.count("morphe_apple_artist_logos_status") != 1:
+              raise SystemExit("ERROR: expected exactly one Apple artist-logo diagnostic status row")
           source = Path("../branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/AppleArtistLogoPatch.kt").read_text()
           required = [
               'inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")',
