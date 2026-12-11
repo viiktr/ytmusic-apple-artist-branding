@@ -555,9 +555,33 @@ public final class AppleArtistLogoPatch {
     private static void onArtistHeaderBound(Object presenter, String titleField) {
         if (presenter == null) return;
         View host = readViewField(presenter, "f");
-        TextView title = readTextViewField(presenter, titleField);
-        if (host instanceof ViewGroup) dumpHeaderTextViews((ViewGroup) host);
-        bindResolvedHeaderViews(presenter, host, title, "Ljcn");
+        TextView presenterTitle = readTextViewField(presenter, titleField);
+        if (host instanceof ViewGroup) {
+            dumpHeaderTextViews((ViewGroup) host);
+            if (presenterTitle != null && presenterTitle.getText() != null) {
+                String artistName = presenterTitle.getText().toString().trim();
+                TextView visibleTitle = findVisibleTitle((ViewGroup) host, artistName);
+                if (visibleTitle != null) {
+                    int[] fieldXY = new int[2];
+                    int[] visibleXY = new int[2];
+                    presenterTitle.getLocationOnScreen(fieldXY);
+                    visibleTitle.getLocationOnScreen(visibleXY);
+                    Log.w(TAG, "DIAG Ljcn title-selection field=" + presenterTitle.getClass().getName()
+                            + "@" + Integer.toHexString(System.identityHashCode(presenterTitle))
+                            + " xy=" + fieldXY[0] + "," + fieldXY[1]
+                            + " size=" + presenterTitle.getWidth() + "x" + presenterTitle.getHeight()
+                            + " selected=" + visibleTitle.getClass().getName()
+                            + "@" + Integer.toHexString(System.identityHashCode(visibleTitle))
+                            + " xy=" + visibleXY[0] + "," + visibleXY[1]
+                            + " size=" + visibleTitle.getWidth() + "x" + visibleTitle.getHeight());
+                    presenterTitle = visibleTitle;
+                } else {
+                    Log.w(TAG, "DIAG Ljcn title-selection: no visible exact artist title inside presenter host; retaining field "
+                            + titleField);
+                }
+            }
+        }
+        bindResolvedHeaderViews(presenter, host, presenterTitle, "Ljcn");
     }
 
     /** Shared binding path; both presenter variants retain the existing overlay renderer. */
@@ -721,8 +745,12 @@ public final class AppleArtistLogoPatch {
             if (view instanceof TextView) {
                 TextView candidate = (TextView) view;
                 CharSequence text = candidate.getText();
+                Rect visibleBounds = new Rect();
                 if (text != null && artistName.equals(text.toString().trim())
-                        && candidate.getWidth() > 0 && candidate.getHeight() > 0) {
+                        && candidate.getWidth() > 0 && candidate.getHeight() > 0
+                        && candidate.isAttachedToWindow()
+                        && candidate.getGlobalVisibleRect(visibleBounds)
+                        && visibleBounds.width() > 0 && visibleBounds.height() > 0) {
                     float size = candidate.getTextSize();
                     if (size > bestSize) {
                         best = candidate;
@@ -963,14 +991,27 @@ public final class AppleArtistLogoPatch {
             // Convert both views from screen coordinates into the overlay host's
             // coordinate space. This is the previously visible renderer path and
             // also handles translated/scrolled ancestor containers.
+            // Use the title's actual globally visible rectangle. Unlike raw layout
+            // width/height, this accounts for translated/scrolled ancestors and clipping.
+            Rect titleVisibleBounds = new Rect();
             int[] hostLocation = new int[2];
-            int[] titleLocation = new int[2];
             overlayHost.getLocationOnScreen(hostLocation);
-            title.getLocationOnScreen(titleLocation);
-            int left = titleLocation[0] - hostLocation[0];
-            int top = titleLocation[1] - hostLocation[1];
-            int right = left + title.getWidth();
-            int bottom = top + title.getHeight();
+            if (!title.getGlobalVisibleRect(titleVisibleBounds)
+                    || titleVisibleBounds.width() <= 0 || titleVisibleBounds.height() <= 0) {
+                Log.w(TAG, "logo discarded: selected hero title has no global visible bounds");
+                setDiagnosticStatus("Image loaded, but selected hero title is not globally visible.");
+                releaseLookup(header.generation);
+                return;
+            }
+            int left = titleVisibleBounds.left - hostLocation[0];
+            int top = titleVisibleBounds.top - hostLocation[1];
+            int right = titleVisibleBounds.right - hostLocation[0];
+            int bottom = titleVisibleBounds.bottom - hostLocation[1];
+            Log.w(TAG, "DIAG logo-bounds artist=" + header.artistName
+                    + " title=" + title.getClass().getName()
+                    + " global=" + titleVisibleBounds.flattenToString()
+                    + " hostScreen=" + hostLocation[0] + "," + hostLocation[1]
+                    + " overlay=" + left + "," + top + "," + right + "," + bottom);
 
             if (right <= 0 || bottom <= 0 || left >= overlayHost.getWidth()
                     || top >= overlayHost.getHeight()) {
