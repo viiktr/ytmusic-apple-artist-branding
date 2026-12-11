@@ -123,6 +123,18 @@ public final class AppleArtistLogoPatch {
         try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
     }
 
+    /** Diagnostic entry hook: confirms YTM reached the Lanxw header factory. */
+    public static void safeTraceArtistFactoryEntered(Object factory, Object container) {
+        try {
+            Log.w(TAG, "DIAG callback=artist-factory-enter class="
+                    + (factory == null ? "null" : factory.getClass().getName())
+                    + " container="
+                    + (container == null ? "null" : container.getClass().getName()));
+        } catch (Throwable error) {
+            Log.e(TAG, "artist factory entry trace failed", error);
+        }
+    }
+
     /** Diagnostic entry hook: identifies which synthetic apply() branch YTM executes. */
     public static void safeTraceBrowseCallbackEntered(Object callback) {
         try {
