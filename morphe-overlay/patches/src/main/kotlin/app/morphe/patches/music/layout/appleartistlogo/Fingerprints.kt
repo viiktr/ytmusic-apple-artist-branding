@@ -45,6 +45,28 @@ internal object BrowseResponseBindFingerprint : Fingerprint(
 )
 
 /**
+ * The artist immersive-header presenter constructor, verified in target DEX.
+ * Its return is traced to distinguish presenter creation from model binding.
+ */
+internal object ArtistHeaderPresenterConstructorFingerprint : Fingerprint(
+    definingClass = "Ljcn;",
+    name = "<init>",
+    returnType = "V",
+    parameters = listOf(
+        "Landroid/content/Context;",
+        "Ladml;",
+        "Liyg;",
+        "Lgiq;",
+        "Ljhf;",
+        "Laimm;",
+        "Lils;",
+        "Liux;",
+        "Lbfj;",
+        "Landroid/view/View;"
+    )
+)
+
+/**
  * The artist immersive-header presenter binds the Lanxw model here.
  */
 internal object ArtistHeaderBindFingerprint : Fingerprint(
