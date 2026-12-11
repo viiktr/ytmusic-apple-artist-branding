@@ -103,17 +103,56 @@ val appleArtistLogoPatch = patch(
                     "invoke-static/range { v$register .. v$register }, " +
                         "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
                 )
+
+                // Trace every normal return as well. This tells us whether this synthetic
+                // dispatcher completed and which result object it returned, even when the
+                // response-field assignment fingerprint did not match the executed branch.
+                val returnIndices = implementation!!.instructions
+                    .mapIndexedNotNull { returnIndex, item ->
+                        if (item.opcode == Opcode.RETURN_OBJECT) returnIndex else null
+                    }
+                    .sortedDescending()
+                check(returnIndices.isNotEmpty()) {
+                    "Browse response callback has no RETURN_OBJECT exit to trace"
+                }
+                returnIndices.forEach { returnIndex ->
+                    val resultRegister = getInstruction(returnIndex) as OneRegisterInstruction
+                    val result = resultRegister.registerA
+                    addInstruction(
+                        returnIndex,
+                        "invoke-static/range { v$result .. v$result }, " +
+                            "$EXTENSION_CLASS->safeTraceBrowseCallbackReturned(Ljava/lang/Object;)V"
+                    )
+                }
             }
         }
 
-        // Confirm that YTM reaches the exact factory registered for Lanxw.
-        // This is an entry-only diagnostic: it does not alter factory selection.
+        // Trace both entry and each normal return of the exact factory registered for Lanxw.
+        // The return trace reveals whether the factory selected Ljcn or another presenter.
         ArtistHeaderFactoryFingerprint.method.apply {
             addInstruction(
                 0,
                 "invoke-static/range { p0 .. p1 }, " +
                     "$EXTENSION_CLASS->safeTraceArtistFactoryEntered(Ljava/lang/Object;Ljava/lang/Object;)V"
             )
+
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_OBJECT) index else null
+                }
+                .sortedDescending()
+            check(returnIndices.isNotEmpty()) {
+                "Artist header factory has no RETURN_OBJECT exit to trace"
+            }
+            returnIndices.forEach { index ->
+                val resultInstruction = getInstruction(index) as OneRegisterInstruction
+                val resultRegister = resultInstruction.registerA
+                addInstruction(
+                    index,
+                    "invoke-static/range { v$resultRegister .. v$resultRegister }, " +
+                        "$EXTENSION_CLASS->safeTraceArtistFactoryReturned(Ljava/lang/Object;)V"
+                )
+            }
         }
 
         ArtistHeaderPresenterConstructorFingerprint.method.apply {
