@@ -878,10 +878,12 @@ public final class AppleArtistLogoPatch {
             AppleArtistLogoResolver.Result result =
                     LOGO_RESOLVER.resolve(header.browseId, header.artistName, titles);
             if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) {
-                Log.w(TAG, "Apple resolver returned no logo; artist=" + header.artistName);
-                setProgress(APPLE_KEY, "No verified artist logo found");
-                setProgress(DISPLAY_KEY, "Not displayed — no logo returned");
-                setDiagnosticStatus("Apple lookup returned no logo: " + header.artistName);
+                String resolverReason = LOGO_RESOLVER.getLastDiagnostic();
+                Log.w(TAG, "Apple resolver returned no logo; artist=" + header.artistName
+                        + "; reason=" + resolverReason);
+                setProgress(APPLE_KEY, "No logo: " + resolverReason);
+                setProgress(DISPLAY_KEY, "Not displayed — Apple did not return a usable logo");
+                setDiagnosticStatus("Apple lookup failed for " + header.artistName + ": " + resolverReason);
                 releaseLookup(generation);
                 return;
             }
