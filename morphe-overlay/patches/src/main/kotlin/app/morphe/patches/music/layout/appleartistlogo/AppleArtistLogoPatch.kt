@@ -10,6 +10,7 @@ import app.morphe.patcher.patch.resourceFile
 import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
@@ -74,7 +75,7 @@ val appleArtistLogoPatch = patch(
             }
 
             returnIndices.forEach { index ->
-                val instruction = getInstruction(index) as TwoRegisterInstruction
+                val instruction = getInstruction(index) as OneRegisterInstruction
                 val register = instruction.registerA
                 addInstruction(
                     index,
