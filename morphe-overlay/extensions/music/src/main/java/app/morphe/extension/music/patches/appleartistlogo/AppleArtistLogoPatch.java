@@ -1081,16 +1081,15 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // ViewGroupOverlay coordinates are local to titleParent. Only the
-            // title's own matrix and its immediate layout offset are required;
-            // all ancestor transforms are then inherited naturally by the overlay.
-            RectF bounds = new RectF(0f, 0f, title.getWidth(), title.getHeight());
-            title.getMatrix().mapRect(bounds);
-            bounds.offset(title.getLeft() - titleParent.getScrollX(),
-                    title.getTop() - titleParent.getScrollY());
+            // Ask Android to map the actual title descendant into its immediate
+            // parent's coordinate system. This accounts for nested offsets,
+            // scroll, and view matrices without guessing from screen coordinates.
+            Rect mappedBounds = new Rect(0, 0, title.getWidth(), title.getHeight());
+            titleParent.offsetDescendantRectToMyCoords(title, mappedBounds);
+            RectF bounds = new RectF(mappedBounds);
             if (!bounds.intersect(0f, 0f, titleParent.getWidth(), titleParent.getHeight())
                     || bounds.width() <= 0f || bounds.height() <= 0f) {
-                setDiagnosticStatus("Image loaded, but title has no visible bounds in its immediate parent.");
+                setDiagnosticStatus("Image loaded, but mapped artist-title bounds are outside the immediate parent.");
                 releaseLookup(header.generation);
                 return;
             }
