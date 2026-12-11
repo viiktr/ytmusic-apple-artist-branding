@@ -338,20 +338,18 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // Prefer the lowest visible exact-name match in the attached tree:
-            // the compact duplicate can sit over the artwork, while the hero title
-            // is normally lower in the header. Fall back to the presenter subtree
-            // and finally to the original presenter field so a lookup is not lost.
+            // Never search the full window: it also contains the mini-player,
+            // which can show the same artist name and is not the hero title.
+            // Keep the candidate inside the presenter-owned hero host only.
             String artistName = presenterTitle.getText().toString().trim();
-            View rootView = host.getRootView();
-            TextView visibleTitle = rootView instanceof ViewGroup
-                    ? findVisibleArtistTitle((ViewGroup) rootView, artistName) : null;
-            if (visibleTitle == null) visibleTitle = findVisibleArtistTitle(host, artistName);
-            if (visibleTitle != null) {
+            if (!isDescendantOf(presenterTitle, host)) {
+                TextView visibleTitle = findVisibleArtistTitle(host, artistName);
+                if (visibleTitle == null || !isDescendantOf(visibleTitle, host)) {
+                    setDiagnosticStatus("Ljcc hero title not found inside presenter host; skipping.");
+                    return;
+                }
                 presenterTitle = visibleTitle;
-                titleField = titleField + " -> visible title search";
-            } else {
-                titleField = titleField + " -> presenter fallback";
+                titleField = titleField + " -> host-only title search";
             }
             setDiagnosticStatus("Ljcc title selected: " + artistName
                     + "; titleField=" + titleField
@@ -927,21 +925,19 @@ public final class AppleArtistLogoPatch {
         }
     }
 
-    /** Overlay the wordmark in the title's position, using the verified hero host's coordinates. */
+    /** Overlay the wordmark in the title's position, strictly inside the verified hero host. */
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
         View hostView = header.host.get();
-        ViewParent titleParent = title.getParent();
-        // The presenter host (Lizx.f / header_info_container) is the hero
-        // container, but the verified title TextView can live outside it.
-        // Anchor the overlay to the title's actual parent so its local bounds
-        // are always comparable and the wordmark replaces the title in place.
-        if (hostView == null || !(titleParent instanceof ViewGroup)) {
-            Log.w(TAG, "logo placement skipped: title parent is not a ViewGroup");
-            setDiagnosticStatus("Image loaded, but title parent is not a ViewGroup.");
+        // Lizx.f is the artist immersive header's header_info_container. Anchor
+        // to that FrameLayout, not title.getParent(): the latter can be a nested
+        // mini-player or compact-title container when duplicate text is selected.
+        if (!(hostView instanceof ViewGroup) || !isDescendantOf(title, hostView)) {
+            Log.w(TAG, "logo placement skipped: title is not inside the presenter hero host");
+            setDiagnosticStatus("Image loaded, but title is outside the presenter hero host.");
             releaseLookup(header.generation);
             return;
         }
-        ViewGroup overlayHost = (ViewGroup) titleParent;
+        ViewGroup overlayHost = (ViewGroup) hostView;
 
         ImageView image = new ImageView(title.getContext());
         image.setImageDrawable(new BitmapDrawable(title.getResources(), bitmap));
