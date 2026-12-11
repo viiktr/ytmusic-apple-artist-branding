@@ -170,6 +170,29 @@ jobs:
           print("Configured bundle source: git@github.com:viiktr/ytmusic-apple-artist-branding.git")
           PY
 
+      - name: Set the actual Morphe patch bundle version
+        # Morphe's upstream gradle.properties defaults to 2.5.0. That is the
+        # upstream framework version, not this source's patch version. Override
+        # it before compilation so the .mpp metadata and Manager display use
+        # the same release number as patches-list.json and the GitHub release.
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="0.1.${GITHUB_RUN_NUMBER}"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          path = Path("morphe/gradle.properties")
+          content = path.read_text(encoding="utf-8")
+          updated, count = re.subn(r"(?m)^version\\s*=.*$", "version = " + os.environ["PATCH_VERSION"], content)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one root Gradle version entry, found {count}")
+          path.write_text(updated, encoding="utf-8")
+          print(f"Morphe patch bundle version set to {os.environ['PATCH_VERSION']}")
+          PY
+        env:
+          PATCH_VERSION: ${{ format('0.1.{0}', github.run_number) }}
+
       - name: Compile extension, build artist-logo patch bundle, and generate patch catalogue
         working-directory: morphe
         env:
