@@ -100,6 +100,8 @@ public final class AppleArtistLogoPatch {
     private static long lookupGeneration = -1L;
     private static WeakReference<ImageView> activeLogoView;
     private static WeakReference<TextView> activeLogoTitle;
+    private static WeakReference<View> activeLogoHost;
+    private static String activeLogoArtistName;
     private static WeakReference<ViewGroup> activeLogoParent;
     private static WeakReference<View> lifecycleHost;
     private static View.OnAttachStateChangeListener headerAttachListener;
@@ -1342,12 +1344,14 @@ public final class AppleArtistLogoPatch {
             // The presenter field can be a stale/secondary title TextView.
             // Hide the actual visible artist-name TextView found inside this
             // hero host, falling back to the presenter field only if needed.
-            TextView visibleArtistTitle = findVisibleTitle(heroHost, header.artistName);
-            if (visibleArtistTitle == null) visibleArtistTitle = title;
-            visibleArtistTitle.setVisibility(View.INVISIBLE);
+            // YTM can keep multiple title TextViews alive in a reused header.
+            // Hide every exact artist-name copy, not just the first visible match.
+            setArtistTitleVisibility(heroHost, header.artistName, View.INVISIBLE);
 
             activeLogoView = new WeakReference<>(image);
-            activeLogoTitle = new WeakReference<>(visibleArtistTitle);
+            activeLogoTitle = new WeakReference<>(title);
+            activeLogoHost = new WeakReference<>(heroHost);
+            activeLogoArtistName = header.artistName;
             activeLogoParent = new WeakReference<>(overlayHost);
             setProgress(DISPLAY_KEY, "Displayed in hero-image overlay");
             setDiagnosticStatus("Displayed Apple artist logo in artwork-parent overlay: " + header.artistName
@@ -1416,26 +1420,32 @@ public final class AppleArtistLogoPatch {
     private static void removeActiveLogo() {
         final ImageView image = activeLogoView == null ? null : activeLogoView.get();
         final TextView title = activeLogoTitle == null ? null : activeLogoTitle.get();
+        final View host = activeLogoHost == null ? null : activeLogoHost.get();
+        final String artistName = activeLogoArtistName;
         final ViewGroup parent = activeLogoParent == null ? null : activeLogoParent.get();
         activeLogoView = null;
         activeLogoTitle = null;
+        activeLogoHost = null;
+        activeLogoArtistName = null;
         activeLogoParent = null;
 
-        if (image == null && title == null) return;
+        if (image == null && title == null && host == null) return;
 
         // Route callbacks are not guaranteed to run on Android's main thread.
         // Remove the old overlay on main immediately when possible, so a returning
         // artist cannot render before its previous overlay has been cleared.
         Runnable cleanup = () -> {
             if (image != null && parent != null) parent.getOverlay().remove(image);
-            if (title != null) {
-                // A header TextView may be reused by the next artist. An old
-                // detach cleanup must not reveal that title over a newly rendered
-                // logo on the very same TextView instance.
+            if (host != null && artistName != null) {
+                // Do not let delayed cleanup from the previous route reveal text
+                // over a newer logo rendered into the same reused header.
                 ImageView currentImage = activeLogoView == null ? null : activeLogoView.get();
-                TextView currentTitle = activeLogoTitle == null ? null : activeLogoTitle.get();
-                boolean hiddenByCurrentLogo = currentImage != null && currentTitle == title;
-                if (!hiddenByCurrentLogo) title.setVisibility(View.VISIBLE);
+                View currentHost = activeLogoHost == null ? null : activeLogoHost.get();
+                boolean ownedByCurrentLogo = currentImage != null && currentHost == host
+                        && artistName.equals(activeLogoArtistName);
+                if (!ownedByCurrentLogo) setArtistTitleVisibility(host, artistName, View.VISIBLE);
+            } else if (title != null) {
+                title.setVisibility(View.VISIBLE);
             }
         };
         if (Looper.myLooper() == Looper.getMainLooper()) cleanup.run();
