@@ -801,17 +801,20 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            // ViewOverlay coordinates are local to overlayHost, not title.getParent().
-            // Convert both views through window coordinates so nested header layouts
-            // cannot shift the wordmark away from the title.
-            int[] hostLocation = new int[2];
-            int[] titleLocation = new int[2];
-            overlayHost.getLocationOnScreen(hostLocation);
-            title.getLocationOnScreen(titleLocation);
-            int left = titleLocation[0] - hostLocation[0];
-            int top = titleLocation[1] - hostLocation[1];
+            // The overlay is attached to title.getParent(), so its coordinate
+            // system is already the title's immediate parent's local coordinate
+            // space. Use the title's local position directly. Screen-coordinate
+            // subtraction is incorrect when that parent is scrolled or translated:
+            // it bakes the parent's visual offset into the overlay a second time.
+            int left = Math.round(title.getX());
+            int top = Math.round(title.getY());
             int right = left + title.getWidth();
             int bottom = top + title.getHeight();
+            Log.i(TAG, "logo placement coordinates: artist=" + header.artistName
+                    + ", titleLocal=" + left + "," + top
+                    + ", titleSize=" + title.getWidth() + "x" + title.getHeight()
+                    + ", overlayHost=" + overlayHost.getClass().getName()
+                    + ", hostSize=" + overlayHost.getWidth() + "x" + overlayHost.getHeight());
 
             if (right <= 0 || bottom <= 0 || left >= overlayHost.getWidth()
                     || top >= overlayHost.getHeight()) {
