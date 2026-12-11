@@ -184,7 +184,7 @@ jobs:
           import os, re
           path = Path("morphe/gradle.properties")
           content = path.read_text(encoding="utf-8")
-          updated, count = re.subn(r"(?m)^version\\s*=.*$", "version = " + os.environ["PATCH_VERSION"], content)
+          updated, count = re.subn(r"(?m)^version\s*=.*$", "version = " + os.environ["PATCH_VERSION"], content)
           if count != 1:
               raise SystemExit(f"Expected exactly one root Gradle version entry, found {count}")
           path.write_text(updated, encoding="utf-8")
