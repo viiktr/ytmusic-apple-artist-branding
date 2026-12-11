@@ -291,6 +291,33 @@ val appleArtistLogoPatch = patch(
                 )
             }
         }
+
+        // The active artist route is rendered through Ljcc on this YTM build.
+        // Its bridge il(Object) casts to Lanwe and delegates to i(Lanwe).
+        // Capture the completed binding using the inherited root (e) and title (r).
+        ArtistHeaderAlternateBindFingerprint.method.apply {
+            addInstruction(
+                0,
+                "invoke-static/range { p0 .. p0 }, " +
+                    "$EXTENSION_CLASS->safeTraceArtistHeaderEntered(Ljava/lang/Object;)V"
+            )
+
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+            check(returnIndices.isNotEmpty()) {
+                "Alternate artist header bridge has no RETURN_VOID exit to hook"
+            }
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeOnArtistHeaderBoundFromLjcc(Ljava/lang/Object;)V"
+                )
+            }
+        }
     }
 
 }

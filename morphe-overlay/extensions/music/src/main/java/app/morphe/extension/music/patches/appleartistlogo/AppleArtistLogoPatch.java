@@ -258,7 +258,14 @@ public final class AppleArtistLogoPatch {
     public static void safeOnArtistHeaderBound(Object presenter) {
         Log.w(TAG, "DIAG callback=artist-header presenter="
                 + (presenter == null ? "null" : presenter.getClass().getName()));
-        try { onArtistHeaderBound(presenter); } catch (Throwable error) { Log.e(TAG, "artist-header callback failed", error); }
+        try { onArtistHeaderBound(presenter, "g"); } catch (Throwable error) { Log.e(TAG, "artist-header callback failed", error); }
+    }
+
+    /** Ljcc uses the inherited r TextView as its visible title. */
+    public static void safeOnArtistHeaderBoundFromLjcc(Object presenter) {
+        Log.w(TAG, "DIAG callback=artist-header-ljcc presenter="
+                + (presenter == null ? "null" : presenter.getClass().getName()));
+        try { onArtistHeaderBound(presenter, "r"); } catch (Throwable error) { Log.e(TAG, "artist-header Ljcc callback failed", error); }
     }
 
 
@@ -391,6 +398,10 @@ public final class AppleArtistLogoPatch {
      * Reflection is intentionally defensive because YTM obfuscates its fields.
      */
     public static void onArtistHeaderBound(Object presenter) {
+        onArtistHeaderBound(presenter, "g");
+    }
+
+    private static void onArtistHeaderBound(Object presenter, String titleField) {
         if (presenter == null) return;
 
         final String browseId;
@@ -406,7 +417,7 @@ public final class AppleArtistLogoPatch {
         }
 
         View host = readViewField(presenter, "e");
-        TextView title = readTextViewField(presenter, "g");
+        TextView title = readTextViewField(presenter, titleField);
         String artistName = title == null ? null : title.getText().toString();
         if (!(host instanceof ViewGroup) || title == null || !isDescendantOf(title, host)
                 || artistName == null || artistName.trim().isEmpty()) {

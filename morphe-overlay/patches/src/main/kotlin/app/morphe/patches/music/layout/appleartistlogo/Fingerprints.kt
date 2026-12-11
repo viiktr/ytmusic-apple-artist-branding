@@ -109,6 +109,17 @@ internal object ArtistHeaderBindFingerprint : Fingerprint(
 )
 
 /**
+ * Runtime artist-page header bridge. Ljcc.il(Object) casts to Lanwe and delegates
+ * to its concrete i(Ladrb;Lanwe;)V binder.
+ */
+internal object ArtistHeaderAlternateBindFingerprint : Fingerprint(
+    definingClass = "Ljcc;",
+    name = "il",
+    returnType = "V",
+    parameters = listOf("Ladrb;", "Ljava/lang/Object;")
+)
+
+/**
  * Registers YTM header-model classes with their view factories.
  * Lanxw is registered with an Ljbq factory whose constructor switch key is 5.
  */
