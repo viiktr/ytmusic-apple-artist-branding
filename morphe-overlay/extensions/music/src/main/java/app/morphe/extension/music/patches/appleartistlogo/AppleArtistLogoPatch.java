@@ -98,9 +98,9 @@ public final class AppleArtistLogoPatch {
     // Prevent an early presenter bind from resolving before track-title evidence arrives.
     private static boolean catalogueExtractionPending;
     private static long lookupGeneration = -1L;
-    private static WeakReference<ArtistLogoDrawable> activeLogoDrawable;
+    private static WeakReference<ImageView> activeLogoView;
     private static WeakReference<TextView> activeLogoTitle;
-    private static ColorStateList activeOriginalTitleColors;
+    private static WeakReference<ViewGroup> activeLogoParent;
     private static final AppleArtistLogoResolver LOGO_RESOLVER = new AppleArtistLogoResolver();
     private static final ExecutorService LOGO_WORKER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "ytm-apple-artist-logo");
