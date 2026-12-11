@@ -135,6 +135,15 @@ public final class AppleArtistLogoPatch {
         }
     }
 
+    /** Diagnostic route getter hook; does not mutate route state. */
+    public static void safeTraceActiveBrowseIdRead(String browseId) {
+        try {
+            Log.w(TAG, "DIAG callback=route-getter-read browseId=" + browseId);
+        } catch (Throwable error) {
+            Log.e(TAG, "route getter trace failed", error);
+        }
+    }
+
     /** Diagnostic entry hook: identifies which synthetic apply() branch YTM executes. */
     public static void safeTraceBrowseCallbackEntered(Object callback) {
         try {
