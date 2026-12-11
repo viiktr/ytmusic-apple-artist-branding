@@ -9,6 +9,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
@@ -88,13 +89,27 @@ val appleArtistLogoPatch = patch(
                     "$EXTENSION_CLASS->safeTraceArtistHeaderEntered(Ljava/lang/Object;)V"
             )
 
-            // The entry insertion shifts the original final return by one instruction.
-            val returnIndex = implementation!!.instructions.count() - 1
-            addInstruction(
-                returnIndex,
-                "invoke-static/range { p0 .. p0 }, " +
-                    "$EXTENSION_CLASS->safeOnArtistHeaderBound(Ljava/lang/Object;)V"
-            )
+            // Hook every normal exit, not merely the last instruction in the
+            // implementation. Some obfuscated presenter variants have multiple
+            // return paths; missing one leaves the header uncaptured for that path.
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+
+            check(returnIndices.isNotEmpty()) {
+                "Artist header presenter has no RETURN_VOID exit to hook"
+            }
+
+            // Insert from the end so earlier instruction indices remain stable.
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeOnArtistHeaderBound(Ljava/lang/Object;)V"
+                )
+            }
         }
     }
 
