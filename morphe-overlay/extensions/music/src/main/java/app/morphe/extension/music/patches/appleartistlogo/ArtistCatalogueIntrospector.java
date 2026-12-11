@@ -76,7 +76,7 @@ final class ArtistCatalogueIntrospector {
             for (Object child : (Iterable<?>) value) {
                 NodeResult result = scan(child, depth + 1, state);
                 children.add(result);
-                hasVideo |= result.hasItemId;
+                hasItemId |= result.hasItemId;
                 if (state.nodes >= MAX_NODES) break;
             }
         } else if (value.getClass().isArray()) {
@@ -84,7 +84,7 @@ final class ArtistCatalogueIntrospector {
             for (int i = 0; i < length; i++) {
                 NodeResult result = scan(Array.get(value, i), depth + 1, state);
                 children.add(result);
-                hasVideo |= result.hasVideo;
+                hasItemId |= result.hasItemId;
             }
         } else if (isInspectableObject(value.getClass())) {
             if (isGeneratedMessage(value.getClass())) state.generatedMessages++;
@@ -101,13 +101,13 @@ final class ArtistCatalogueIntrospector {
                         if (readable != null) {
                             String text = readable.trim();
                             if (!text.isEmpty()) {
-                                if (CATALOGUE_ITEM_ID.matcher(text).matches()) { hasVideo = true; state.catalogueIdBranches++; }
+                                if (CATALOGUE_ITEM_ID.matcher(text).matches()) { hasItemId = true; state.catalogueIdBranches++; }
                                 else if (localStrings.size() < MAX_TEXTS_PER_NODE) localStrings.add(text);
                             }
                         } else if (child != null) {
                             NodeResult result = scan(child, depth + 1, state);
                             children.add(result);
-                            hasVideo |= result.hasVideo;
+                            hasItemId |= result.hasItemId;
                         }
                     } catch (Throwable ignored) {
                         state.inaccessibleFields++;
@@ -119,12 +119,12 @@ final class ArtistCatalogueIntrospector {
             return NodeResult.EMPTY;
         }
 
-        int childVideoBranches = 0;
-        for (NodeResult child : children) if (child.hasItemId) childVideoBranches++;
+        int childCatalogueBranches = 0;
+        for (NodeResult child : children) if (child.hasItemId) childCatalogueBranches++;
         // A renderer row can keep videoId and title in sibling submessages.
         // Stop at the smallest common parent; a list containing multiple rows
         // is not treated as one track.
-        if (hasItemId && childVideoBranches <= 1) {
+        if (hasItemId && childCatalogueBranches <= 1) {
             LinkedHashSet<String> candidates = new LinkedHashSet<>(localStrings);
             for (NodeResult child : children) candidates.addAll(child.texts);
             for (String candidate : candidates) {
