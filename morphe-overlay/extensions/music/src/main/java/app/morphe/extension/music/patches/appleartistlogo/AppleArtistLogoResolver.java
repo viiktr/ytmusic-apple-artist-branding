@@ -267,7 +267,7 @@ public final class AppleArtistLogoResolver {
      * inspect only that property's subtree. Apple has used both a nested
      * dictionary payload and direct URL-bearing objects across page variants.
      */
-    private JSONObject findArtistLogoPayload(Object node) {
+    private JSONObject findArtistLogoPayload(Object node) throws org.json.JSONException {
         if (node instanceof JSONObject) {
             JSONObject object = (JSONObject) node;
             JSONObject payload = findLogoObject(object.opt("artistLogo"));
@@ -289,7 +289,7 @@ public final class AppleArtistLogoResolver {
         return null;
     }
 
-    private JSONObject findLogoObject(Object node) {
+    private JSONObject findLogoObject(Object node) throws org.json.JSONException {
         if (node instanceof JSONObject) {
             JSONObject object = (JSONObject) node;
             if (!firstString(object, "url", "src", "template").isEmpty()) return object;
