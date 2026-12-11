@@ -134,6 +134,19 @@ public final class AppleArtistLogoPatch {
     }
 
     /** Diagnostic entry hook: distinguishes a dead fingerprint from a callback-order issue. */
+    /** Diagnostic exit hook: confirms the exact artist presenter was instantiated. */
+    public static void safeTraceArtistPresenterConstructed(Object presenter) {
+        try {
+            View host = presenter == null ? null : readViewField(presenter, "f");
+            TextView title = presenter == null ? null : readTextViewField(presenter, "g");
+            Log.w(TAG, "DIAG callback=artist-presenter-constructed class="
+                    + (presenter == null ? "null" : presenter.getClass().getName())
+                    + " host=" + (host != null) + " title=" + (title != null));
+        } catch (Throwable error) {
+            Log.e(TAG, "artist-presenter constructor trace failed", error);
+        }
+    }
+
     public static void safeTraceArtistHeaderEntered(Object presenter) {
         Log.w(TAG, "DIAG callback=artist-header-enter class="
                 + (presenter == null ? "null" : presenter.getClass().getName()));
