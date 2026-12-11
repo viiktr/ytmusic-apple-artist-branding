@@ -507,15 +507,29 @@ public final class AppleArtistLogoPatch {
         // Do not discard the artist identity or decoded logo here: the next
         // route callback may be a temporary non-artist destination. The actual
         // identity change is committed by setActiveBrowseId().
-        removeActiveLogo();
-        // The hero ImageView can be recycled or moved when YTM switches to a
-        // playlist/player and later reuses the same presenter host. Never trust
-        // that old descendant as the anchor for the returning artist.
+        // A playlist/player detour does not change the artist identity. Keep a
+        // still-valid overlay attached to its original artist header so a return
+        // to that page does not flash the artist name or depend on a second bind.
+        // If YTM has already repurposed the header, remove it safely.
+        ImageView visibleLogo = activeLogoView == null ? null : activeLogoView.get();
+        View logoHost = activeLogoHost == null ? null : activeLogoHost.get();
+        TextView logoTitle = activeLogoTitle == null ? null : activeLogoTitle.get();
+        boolean preserveCurrentLogo = visibleLogo != null && logoHost != null
+                && logoTitle != null && logoHost.isAttachedToWindow()
+                && logoTitle.getParent() != null
+                && activeLogoArtistName != null
+                && activeLogoArtistName.equals(logoTitle.getText() == null
+                    ? "" : logoTitle.getText().toString().trim());
+        if (!preserveCurrentLogo) removeActiveLogo();
+
+        // The hero ImageView can be recycled or moved when YTM switches routes.
+        // Resolve it again from the returning header rather than using stale bounds.
         activeHeroArtwork = null;
         synchronized (LOCK) {
             routeTransitionPending = true;
         }
-        Log.i(TAG, "route transition started; preserving artist identity and bitmap, resetting recycled hero anchor");
+        Log.i(TAG, "route transition started; preserving valid visible wordmark="
+                + preserveCurrentLogo + "; retaining artist identity and bitmap");
     }
 
     /** Called immediately after YTM stores the newly parsed route ID. */
@@ -1475,15 +1489,14 @@ public final class AppleArtistLogoPatch {
                 && preferred.getParent() instanceof ViewGroup && isDescendantOf(preferred, host)
                 && preferred.getWidth() > host.getWidth() / 3
                 && preferred.getHeight() > host.getHeight() / 4) {
-            ViewGroup parent = (ViewGroup) preferred.getParent();
             Rect visible = new Rect();
             Rect bounds = new Rect(0, 0, preferred.getWidth(), preferred.getHeight());
-            parent.offsetDescendantRectToMyCoords(preferred, bounds);
+            host.offsetDescendantRectToMyCoords(preferred, bounds);
             if (preferred.getGlobalVisibleRect(visible)
-                    && bounds.intersect(0, 0, parent.getWidth(), parent.getHeight())
-                    && bounds.width() > parent.getWidth() / 3
-                    && bounds.height() > parent.getHeight() / 4) {
-                return new HeroImageAnchor(parent, preferred, bounds);
+                    && bounds.intersect(0, 0, host.getWidth(), host.getHeight())
+                    && bounds.width() > host.getWidth() / 3
+                    && bounds.height() > host.getHeight() / 4) {
+                return new HeroImageAnchor(host, preferred, bounds);
             }
         }
         ArrayList<View> pending = new ArrayList<>();
@@ -1518,15 +1531,17 @@ public final class AppleArtistLogoPatch {
             }
         }
 
-        if (bestImage != null && bestImage.getParent() instanceof ViewGroup) {
-            ViewGroup imageParent = (ViewGroup) bestImage.getParent();
+        if (bestImage != null && bestImage.getParent() instanceof ViewGroup
+                && isDescendantOf(bestImage, host)) {
+            // Use one coordinate system for both the measured artwork rectangle
+            // and the ViewOverlay. Mixing a nested image-parent rectangle with a
+            // different overlay host can shift or enlarge the logo after rebinding.
             Rect bounds = new Rect(0, 0, bestImage.getWidth(), bestImage.getHeight());
-            imageParent.offsetDescendantRectToMyCoords(bestImage, bounds);
-            if (isDescendantOf(bestImage, host)
-                    && bounds.intersect(0, 0, imageParent.getWidth(), imageParent.getHeight())
-                    && bounds.width() > imageParent.getWidth() / 3
-                    && bounds.height() > imageParent.getHeight() / 4) {
-                return new HeroImageAnchor(imageParent, bestImage, bounds);
+            host.offsetDescendantRectToMyCoords(bestImage, bounds);
+            if (bounds.intersect(0, 0, host.getWidth(), host.getHeight())
+                    && bounds.width() > host.getWidth() / 3
+                    && bounds.height() > host.getHeight() / 4) {
+                return new HeroImageAnchor(host, bestImage, bounds);
             }
         }
 
