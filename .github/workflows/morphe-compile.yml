@@ -89,6 +89,9 @@ jobs:
           mkdir -p morphe/patches/src/main/resources/addon
           cp branding/morphe-overlay/patches/src/main/resources/morphe_addon_prefs.xml \
              morphe/patches/src/main/resources/addon/morphe_addon_prefs.xml
+          mkdir -p morphe/patches/src/main/res/values
+          cp branding/morphe-overlay/patches/src/main/res/values/apple_artist_logo_status.xml \
+             morphe/patches/src/main/res/values/apple_artist_logo_status.xml
           # This is an add-on bundle, not a second copy of Morphe's core patch catalogue.
           # Keep only the artist-logo patch and the minimal shared extension support it needs.
           # In particular, do not bundle stock SettingsPatch: the main Morphe source already
@@ -240,8 +243,15 @@ jobs:
           if screen.attrib.get("key") != "morphe_appearance_screen":
               raise SystemExit("ERROR: artist-logo switch is not targeted at Morphe Appearance")
           preferences = list(screen)
-          if len(preferences) != 1 or preferences[0].attrib.get("{http://schemas.android.com/apk/res/android}key") != "morphe_apple_artist_logos_enabled":
-              raise SystemExit("ERROR: expected exactly one Apple artist-logo switch")
+          android_key = "{http://schemas.android.com/apk/res/android}key"
+          if len(preferences) != 2 or preferences[0].attrib.get(android_key) != "morphe_apple_artist_logos_enabled":
+              raise SystemExit("ERROR: expected Apple artist-logo switch followed by read-only diagnostic")
+          if preferences[1].tag != "ListPreference" or preferences[1].attrib.get(android_key) != "morphe_apple_artist_logo_status":
+              raise SystemExit("ERROR: read-only artist-logo diagnostic preference is missing")
+          status_resources = ET.parse("src/main/res/values/apple_artist_logo_status.xml").getroot()
+          arrays = {item.attrib.get("name") for item in status_resources}
+          if not {"apple_artist_logo_status_entries", "apple_artist_logo_status_values"}.issubset(arrays):
+              raise SystemExit("ERROR: artist-logo diagnostic display resources are missing")
           source = Path("../branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/AppleArtistLogoPatch.kt").read_text()
           required = [
               'inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")',
