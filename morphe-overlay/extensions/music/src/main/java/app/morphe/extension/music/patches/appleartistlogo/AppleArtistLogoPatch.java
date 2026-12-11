@@ -431,20 +431,15 @@ public final class AppleArtistLogoPatch {
 
         View host = readViewField(presenter, "f");
         if (host instanceof ViewGroup) dumpHeaderTextViews((ViewGroup) host);
-        TextView fieldTitle = readTextViewField(presenter, titleField);
-        String artistName = fieldTitle == null ? null : fieldTitle.getText().toString();
-        if (!(host instanceof ViewGroup) || artistName == null || artistName.trim().isEmpty()) {
-            Log.w(TAG, "artist header fields not resolved; rootViewGroup=" + (host instanceof ViewGroup)
-                    + ", fieldTitle=" + (fieldTitle != null));
-            return;
-        }
-        // The target-version presenter field is the actual artist title TextView.
-        // It is not guaranteed to be a descendant of header_info_container (the hero
-        // overlay host), so do not search only that host's subtree for a duplicate.
-        // renderLogo converts the title's screen coordinates into host-local coordinates.
-        TextView title = fieldTitle;
-        if (title == null) {
-            Log.w(TAG, "artist header title field is not a TextView; field=" + titleField);
+        TextView title = readTextViewField(presenter, titleField);
+        String artistName = title == null ? null : title.getText().toString();
+        // Field f is only used as a safe UI-thread dispatcher and binding identity.
+        // The drawable is attached to the title's own ViewOverlay, so requiring f
+        // to be a ViewGroup was an unnecessary gate that could reject a valid title.
+        if (host == null || title == null || artistName == null || artistName.trim().isEmpty()) {
+            Log.w(TAG, "artist header fields not resolved; hostView=" + (host != null)
+                    + ", hostClass=" + (host == null ? "null" : host.getClass().getName())
+                    + ", fieldTitle=" + (title != null));
             return;
         }
         // Presenter binding normally happens before Android's first layout pass.
