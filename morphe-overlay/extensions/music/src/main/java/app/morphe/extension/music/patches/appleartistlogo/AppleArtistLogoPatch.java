@@ -518,12 +518,46 @@ public final class AppleArtistLogoPatch {
 
     /** Called immediately after YTM stores the newly parsed route ID. */
     public static void setActiveBrowseId(String browseId) {
+        final String nextBrowseId = isArtistIdentityKey(browseId) ? browseId.trim() : null;
+
+        // YTM can publish the same artist identity more than once during a
+        // player/playlist round-trip. Treat that as an idempotent route signal:
+        // clearing the active overlay here would erase a valid logo even though
+        // neither the artist nor the presenter route actually changed.
+        final BoundHeader existingHeader;
+        final Bitmap existingBitmap;
+        final long existingGeneration;
+        final boolean existingLogoVisible;
+        synchronized (LOCK) {
+            if (nextBrowseId != null && nextBrowseId.equals(activeBrowseId)
+                    && lastBoundHeader != null
+                    && lastBoundHeader.generation == routeGeneration) {
+                existingHeader = lastBoundHeader;
+                existingBitmap = cachedLogoBitmaps.get(artistBitmapCacheKey(lastBoundHeader.artistName));
+                existingGeneration = routeGeneration;
+                existingLogoVisible = activeLogoView != null && activeLogoView.get() != null;
+            } else {
+                existingHeader = null;
+                existingBitmap = null;
+                existingGeneration = routeGeneration;
+                existingLogoVisible = false;
+            }
+        }
+        if (existingHeader != null) {
+            Log.i(TAG, "duplicate artist route identity; preserving current logo and presenter binding");
+            if (!existingLogoVisible) {
+                if (existingBitmap != null) renderBitmapOnCurrentHeader(existingHeader, existingBitmap);
+                else maybeResolveAndRender(existingGeneration);
+            }
+            return;
+        }
+
         removeActiveLogo();
         Object pendingResponse = null;
         Object pendingPresenter = null;
         Object pendingAlternatePresenter = null;
         synchronized (LOCK) {
-            activeBrowseId = isArtistIdentityKey(browseId) ? browseId.trim() : null;
+            activeBrowseId = nextBrowseId;
             activeHeroArtwork = null;
             setProgress(ARTIST_ID_KEY, activeBrowseId == null
                     ? "Missing — current route is not an artist identity"
