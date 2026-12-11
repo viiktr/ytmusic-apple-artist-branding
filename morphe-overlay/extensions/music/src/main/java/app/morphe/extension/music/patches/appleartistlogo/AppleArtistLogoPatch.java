@@ -9,7 +9,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.util.Log;
 import android.view.View;
@@ -29,6 +28,9 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -127,13 +129,53 @@ public final class AppleArtistLogoPatch {
         try { clearActiveBrowseId(); } catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
     }
 
-    public static void safeSetActiveBrowseId(String browseId) {
-        Log.w(TAG, "DIAG callback=route-set browseId=" + browseId);
-        setProgress(ARTIST_ID_KEY, browseId != null && browseId.trim().startsWith("UC")
-                ? "Detected: " + browseId.trim() : "Not an artist ID: " + String.valueOf(browseId));
-        setDiagnosticStatus("Route detected: " + browseId);
+    public static void safeSetActiveBrowseId(String browseId, Map<?, ?> routeArguments) {
+        Set<String> channelIds = new LinkedHashSet<>();
+        collectArtistChannelIds(routeArguments, channelIds, 0);
+        String selected = isArtistBrowseId(browseId) ? browseId.trim()
+                : channelIds.size() == 1 ? channelIds.iterator().next() : null;
+        String argumentSummary = routeArguments == null ? "null"
+                : "keys=" + routeArguments.keySet();
+        Log.w(TAG, "DIAG callback=route-set route=" + browseId
+                + " " + argumentSummary + " UC-candidates=" + channelIds);
+        setProgress(ARTIST_ID_KEY, selected != null
+                ? "Detected: " + selected
+                : "Awaiting unique UC ID; route=" + String.valueOf(browseId)
+                    + "; candidates=" + channelIds.size());
+        setDiagnosticStatus("Route=" + browseId + "; route args " + argumentSummary
+                + "; UC candidates=" + channelIds);
         ensureSettingListenerRegistered();
-        try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
+        try { setActiveBrowseId(selected); }
+        catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
+    }
+
+    /** Bounded scan of YTM's route-argument map; only a unique UC channel ID is accepted. */
+    private static void collectArtistChannelIds(Object value, Set<String> output, int depth) {
+        if (value == null || depth > 5 || output.size() > 8) return;
+        if (value instanceof CharSequence) {
+            String candidate = value.toString().trim();
+            if (candidate.matches("UC[A-Za-z0-9_-]{22}")) output.add(candidate);
+            return;
+        }
+        if (value instanceof Map<?, ?>) {
+            Map<?, ?> map = (Map<?, ?>) value;
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                collectArtistChannelIds(entry.getKey(), output, depth + 1);
+                collectArtistChannelIds(entry.getValue(), output, depth + 1);
+                if (output.size() > 8) return;
+            }
+        } else if (value instanceof Iterable<?>) {
+            for (Object item : (Iterable<?>) value) {
+                collectArtistChannelIds(item, output, depth + 1);
+                if (output.size() > 8) return;
+            }
+        } else if (value.getClass().isArray()) {
+            int length = Math.min(java.lang.reflect.Array.getLength(value), 128);
+            for (int i = 0; i < length; i++) {
+                collectArtistChannelIds(java.lang.reflect.Array.get(value, i), output, depth + 1);
+                if (output.size() > 8) return;
+            }
+        }
     }
 
     /** Diagnostic entry hook: identifies the actual factory instance and its dispatch state. */
