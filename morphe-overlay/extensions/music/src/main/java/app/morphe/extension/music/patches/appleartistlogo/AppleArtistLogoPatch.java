@@ -825,13 +825,19 @@ public final class AppleArtistLogoPatch {
             boolean posted = host.post(() -> {
                 if (isCurrentBinding(browseId, generation, host, title)) {
                     renderLogo(currentHeader, title, cachedBitmap);
+                    return;
                 }
+                // A cached hit must not become a dead end when a presenter rebind
+                // supersedes this callback before it reaches the UI thread.
+                retryHeaderAfterCachedRender(generation);
             });
             if (posted) {
                 setProgress(DISPLAY_KEY, "Restoring cached logo for returning artist…");
                 setDiagnosticStatus("Restoring cached Apple logo on presenter rebind: " + artistName);
                 return;
             }
+            // View.post() can fail when its view/handler is no longer usable.
+            retryHeaderAfterCachedRender(generation);
         }
 
         host.post(() -> {
@@ -1225,6 +1231,12 @@ public final class AppleArtistLogoPatch {
         }));
     }
 
+    /** Retry the current header if a cached-render callback could not be applied. */
+    private static void retryHeaderAfterCachedRender(long generation) {
+        releaseLookup(generation);
+        maybeResolveAndRender(generation);
+    }
+
     /** Called by the Morphe switch when the user changes the feature state. */
     public static void onSettingChanged(boolean enabled) {
         if (!enabled) {
@@ -1432,6 +1444,23 @@ public final class AppleArtistLogoPatch {
             int right = Math.round(left + logoWidth);
             int top = Math.round(bottom - logoHeight);
             image.layout(left, top, right, bottom);
+
+            // Keep rendering idempotent: remove the previously tracked overlay
+            // before attaching its replacement. A presenter can bind repeatedly
+            // without a detach/attach transition, including for the same artist.
+            ImageView previousImage = activeLogoView == null ? null : activeLogoView.get();
+            ViewGroup previousParent = activeLogoParent == null ? null : activeLogoParent.get();
+            View previousHost = activeLogoHost == null ? null : activeLogoHost.get();
+            String previousArtist = activeLogoArtistName;
+            if (previousImage != null) {
+                ViewGroup removalParent = previousParent != null ? previousParent : overlayHost;
+                removalParent.getOverlay().remove(previousImage);
+            }
+            if (previousHost != null && previousArtist != null
+                    && (previousHost != heroHost || !previousArtist.equals(header.artistName))) {
+                setArtistTitleVisibility(previousHost, previousArtist, View.VISIBLE);
+            }
+
             overlayHost.getOverlay().add(image);
 
             // The presenter field can be a stale/secondary title TextView.
