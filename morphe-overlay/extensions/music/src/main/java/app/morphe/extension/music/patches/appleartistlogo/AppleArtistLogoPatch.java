@@ -114,12 +114,14 @@ public final class AppleArtistLogoPatch {
      */
     public static void safeClearActiveBrowseId() {
         Log.w(TAG, "DIAG callback=route-clear");
+        setDiagnosticStatus("Waiting for an artist route.");
         ensureSettingListenerRegistered();
         try { clearActiveBrowseId(); } catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
     }
 
     public static void safeSetActiveBrowseId(String browseId) {
         Log.w(TAG, "DIAG callback=route-set browseId=" + browseId);
+        setDiagnosticStatus("Route detected: " + browseId);
         ensureSettingListenerRegistered();
         try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
     }
@@ -255,9 +257,100 @@ public final class AppleArtistLogoPatch {
         try { onBrowseResponseBound(responseWrapper); } catch (Throwable error) { Log.e(TAG, "browse-response callback failed", error); }
     }
 
+
+    private static final String STATUS_KEY = "morphe_apple_artist_logos_status";
+    private static volatile String diagnosticStatus = "Waiting for an artist page.";
+
+    /** Persist the latest diagnostic stage so a read-only Appearance preference can display it. */
+    private static void setDiagnosticStatus(String status) {
+        diagnosticStatus = status == null ? "Unknown status." : status;
+        try {
+            Setting.preferences.preferences.edit()
+                    .putString(STATUS_KEY, diagnosticStatus)
+                    .apply();
+        } catch (Throwable error) {
+            Log.w(TAG, "could not persist diagnostic status", error);
+        }
+        Log.w(TAG, "STATUS " + diagnosticStatus);
+    }
+
+    public static String getDiagnosticStatus() {
+        return diagnosticStatus;
+    }
+
+    /**
+     * Diagnostic-only inspection of Ljcc. Do not feed discovered fields into
+     * the renderer until the actual title and overlay host have been verified.
+     */
+    public static void safeTraceAlternateHeaderBound(Object presenter) {
+        try {
+            if (presenter == null) {
+                setDiagnosticStatus("Ljcc alternate header: presenter is null.");
+                return;
+            }
+            StringBuilder details = new StringBuilder();
+            TextView bestTitle = null;
+            String bestTitleField = null;
+            ViewGroup bestHost = null;
+            String bestHostField = null;
+            Class<?> type = presenter.getClass();
+            while (type != null && type != Object.class) {
+                for (Field field : type.getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                    try {
+                        field.setAccessible(true);
+                        Object value = field.get(presenter);
+                        if (value instanceof TextView) {
+                            TextView candidate = (TextView) value;
+                            CharSequence text = candidate.getText();
+                            if (text != null && text.toString().trim().length() > 0) {
+                                int[] xy = new int[2];
+                                candidate.getLocationOnScreen(xy);
+                                if (details.length() < 1300) {
+                                    details.append(" title[").append(field.getName()).append("]=")
+                                            .append(text.toString().replace('\n', ' '))
+                                            .append(" bounds=").append(xy[0]).append(",").append(xy[1])
+                                            .append(" ").append(candidate.getWidth()).append("x")
+                                            .append(candidate.getHeight()).append(";");
+                                }
+                                if (bestTitle == null || candidate.getTextSize() > bestTitle.getTextSize()) {
+                                    bestTitle = candidate;
+                                    bestTitleField = field.getName();
+                                }
+                            }
+                        } else if (value instanceof ViewGroup) {
+                            ViewGroup candidate = (ViewGroup) value;
+                            if (bestHost == null || candidate.getChildCount() > bestHost.getChildCount()) {
+                                bestHost = candidate;
+                                bestHostField = field.getName();
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        // A field may be inaccessible or not initialized yet.
+                    }
+                }
+                type = type.getSuperclass();
+            }
+            String status = "Ljcc alternate header: class=" + presenter.getClass().getName()
+                    + "; titleField=" + bestTitleField
+                    + "; title=" + (bestTitle == null ? "missing" : bestTitle.getText())
+                    + "; titleBounds=" + (bestTitle == null ? "n/a"
+                        : bestTitle.getWidth() + "x" + bestTitle.getHeight())
+                    + "; hostField=" + bestHostField
+                    + "; host=" + (bestHost == null ? "missing"
+                        : bestHost.getClass().getSimpleName() + " children=" + bestHost.getChildCount())
+                    + "; candidates=" + details;
+            setDiagnosticStatus(status);
+        } catch (Throwable error) {
+            setDiagnosticStatus("Ljcc alternate header inspection failed: " + error.getClass().getSimpleName());
+            Log.e(TAG, "alternate header inspection failed", error);
+        }
+    }
+
     public static void safeOnArtistHeaderBound(Object presenter) {
         Log.w(TAG, "DIAG callback=artist-header presenter="
                 + (presenter == null ? "null" : presenter.getClass().getName()));
+        setDiagnosticStatus("Ljcn artist-header callback received.");
         try { onArtistHeaderBound(presenter, "g"); } catch (Throwable error) { Log.e(TAG, "artist-header callback failed", error); }
     }
 
@@ -431,6 +524,10 @@ public final class AppleArtistLogoPatch {
         // Capture the real title now; rendering waits for its measured bounds below.
         Log.i(TAG, "artist header captured; root=" + host.getClass().getName()
                 + ", titleView=" + title.getClass().getName());
+        setDiagnosticStatus("Ljcn header found: artist=" + artistName.trim()
+                + "; host=" + host.getClass().getSimpleName()
+                + "; titleField=" + titleField
+                + "; titleBounds=" + title.getWidth() + "x" + title.getHeight());
 
         synchronized (LOCK) {
             if (generation != routeGeneration || !browseId.equals(activeBrowseId)) {
@@ -659,18 +756,22 @@ public final class AppleArtistLogoPatch {
         }
         Log.i(TAG, "resolve started; artist=" + header.artistName
                 + ", catalogueTitles=" + titles.size());
+        setDiagnosticStatus("Apple lookup started: " + header.artistName);
 
         LOGO_WORKER.execute(() -> runWorkerSafely(() -> {
             AppleArtistLogoResolver.Result result =
                     LOGO_RESOLVER.resolve(header.browseId, header.artistName, titles);
             if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) {
                 Log.w(TAG, "Apple resolver returned no logo; artist=" + header.artistName);
+                setDiagnosticStatus("Apple lookup returned no logo: " + header.artistName);
                 releaseLookup(generation);
                 return;
             }
+            setDiagnosticStatus("Apple logo found; downloading image: " + header.artistName);
             Bitmap bitmap = downloadLogo(result.logoUrl);
             if (bitmap == null) {
                 Log.w(TAG, "logo image download/decode failed");
+                setDiagnosticStatus("Apple logo found, but image download/decode failed.");
                 releaseLookup(generation);
                 return;
             }
@@ -680,6 +781,7 @@ public final class AppleArtistLogoPatch {
             if (host == null || title == null || !isCurrentBinding(header.browseId,
                     header.generation, host, title)) {
                 Log.w(TAG, "logo discarded: artist header binding became stale");
+                setDiagnosticStatus("Image loaded, but header binding became stale.");
                 releaseLookup(generation);
                 return;
             }
@@ -689,6 +791,7 @@ public final class AppleArtistLogoPatch {
                         || !isCurrentBinding(header.browseId, header.generation, host, title)
                         || title.getParent() == null) {
                     Log.w(TAG, "logo discarded on UI thread: setting or header binding changed");
+                    setDiagnosticStatus("Image loaded, but display was cancelled by setting or route change.");
                     releaseLookup(generation);
                     return;
                 }
@@ -696,6 +799,7 @@ public final class AppleArtistLogoPatch {
             });
             if (!posted) {
                 Log.w(TAG, "logo discarded: host view rejected UI post");
+                setDiagnosticStatus("Image loaded, but UI thread rejected display request.");
                 releaseLookup(generation);
             }
         }));
@@ -776,6 +880,7 @@ public final class AppleArtistLogoPatch {
         // are always comparable and the wordmark replaces the title in place.
         if (hostView == null || !(titleParent instanceof ViewGroup)) {
             Log.w(TAG, "logo placement skipped: title parent is not a ViewGroup");
+            setDiagnosticStatus("Image loaded, but title parent is not a ViewGroup.");
             releaseLookup(header.generation);
             return;
         }
@@ -797,6 +902,7 @@ public final class AppleArtistLogoPatch {
                     || title.getWidth() <= 0 || title.getHeight() <= 0
                     || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) {
                 Log.w(TAG, "logo placement skipped: header is no longer ready");
+                setDiagnosticStatus("Image loaded, but title/overlay dimensions or binding were not ready.");
                 releaseLookup(header.generation);
                 return;
             }
@@ -816,6 +922,7 @@ public final class AppleArtistLogoPatch {
             if (right <= 0 || bottom <= 0 || left >= overlayHost.getWidth()
                     || top >= overlayHost.getHeight()) {
                 Log.w(TAG, "logo discarded: title is outside the hero overlay host");
+                setDiagnosticStatus("Image loaded, but title bounds are outside the overlay host.");
                 releaseLookup(header.generation);
                 return;
             }
@@ -826,6 +933,7 @@ public final class AppleArtistLogoPatch {
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
             activeLogoParent = new WeakReference<>(overlayHost);
+            setDiagnosticStatus("Displayed Apple artist logo: " + header.artistName);
         };
         if (title.getWidth() > 0 && title.getHeight() > 0
                 && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) {
