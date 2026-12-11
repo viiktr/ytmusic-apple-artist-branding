@@ -135,12 +135,32 @@ public final class AppleArtistLogoPatch {
         }
     }
 
+    /** Diagnostic factory exit hook: identifies the presenter selected by YTM. */
+    public static void safeTraceArtistFactoryReturned(Object presenter) {
+        try {
+            Log.w(TAG, "DIAG callback=artist-factory-return class="
+                    + (presenter == null ? "null" : presenter.getClass().getName()));
+        } catch (Throwable error) {
+            Log.e(TAG, "artist factory return trace failed", error);
+        }
+    }
+
     /** Diagnostic route getter hook; does not mutate route state. */
     public static void safeTraceActiveBrowseIdRead(String browseId) {
         try {
             Log.w(TAG, "DIAG callback=route-getter-read browseId=" + browseId);
         } catch (Throwable error) {
             Log.e(TAG, "route getter trace failed", error);
+        }
+    }
+
+    /** Diagnostic exit hook: reports the object returned by each synthetic apply() branch. */
+    public static void safeTraceBrowseCallbackReturned(Object result) {
+        try {
+            Log.w(TAG, "DIAG callback=browse-dispatch-return class="
+                    + (result == null ? "null" : result.getClass().getName()));
+        } catch (Throwable error) {
+            Log.e(TAG, "browse-dispatch return trace failed", error);
         }
     }
 
