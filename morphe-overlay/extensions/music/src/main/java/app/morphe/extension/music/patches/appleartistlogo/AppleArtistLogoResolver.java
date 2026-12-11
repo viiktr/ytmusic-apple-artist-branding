@@ -46,6 +46,7 @@ public final class AppleArtistLogoResolver {
         }
     }
 
+    // Canonical artist IDs are pinned only for explicitly verified cross-service matches.
     private volatile String lastDiagnostic = "Not started";
 
     public String getLastDiagnostic() {
