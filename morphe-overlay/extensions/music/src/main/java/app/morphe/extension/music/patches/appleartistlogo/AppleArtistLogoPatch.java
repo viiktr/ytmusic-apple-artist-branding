@@ -417,6 +417,7 @@ public final class AppleArtistLogoPatch {
         }
 
         View host = readViewField(presenter, "e");
+        if (host instanceof ViewGroup) dumpHeaderTextViews((ViewGroup) host);
         TextView fieldTitle = readTextViewField(presenter, titleField);
         String artistName = fieldTitle == null ? null : fieldTitle.getText().toString();
         if (!(host instanceof ViewGroup) || artistName == null || artistName.trim().isEmpty()) {
@@ -519,6 +520,44 @@ public final class AppleArtistLogoPatch {
             // A changed presenter layout must disable the feature, not crash YTM.
         }
         return null;
+    }
+
+    /** Temporary focused diagnostic: records visible text nodes and their screen bounds. */
+    private static void dumpHeaderTextViews(ViewGroup root) {
+        try {
+            ArrayList<View> pending = new ArrayList<>();
+            pending.add(root);
+            int logged = 0;
+            for (int index = 0; index < pending.size() && index < 600 && logged < 60; index++) {
+                View view = pending.get(index);
+                if (view instanceof TextView) {
+                    TextView textView = (TextView) view;
+                    CharSequence value = textView.getText();
+                    if (value != null && value.length() > 0) {
+                        int[] xy = new int[2];
+                        textView.getLocationOnScreen(xy);
+                        Log.w(TAG, "DIAG header-text text=" + value.toString().replace('\n', ' ')
+                                + " class=" + textView.getClass().getName()
+                                + " id=" + textView.getId()
+                                + " vis=" + textView.getVisibility()
+                                + " alpha=" + textView.getAlpha()
+                                + " size=" + textView.getTextSize()
+                                + " bounds=" + xy[0] + "," + xy[1] + ","
+                                + textView.getWidth() + "x" + textView.getHeight());
+                        logged++;
+                    }
+                }
+                if (view instanceof ViewGroup) {
+                    ViewGroup group = (ViewGroup) view;
+                    for (int child = 0; child < group.getChildCount() && pending.size() < 600; child++) {
+                        pending.add(group.getChildAt(child));
+                    }
+                }
+            }
+            Log.w(TAG, "DIAG header-text-count=" + logged + " treeNodes=" + pending.size());
+        } catch (Throwable error) {
+            Log.e(TAG, "header text diagnostic failed", error);
+        }
     }
 
     /** Finds the visible artist-name TextView, preferring the largest matching text. */
