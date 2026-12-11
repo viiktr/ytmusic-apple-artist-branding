@@ -60,6 +60,21 @@ A decompiled reference implementation of the corresponding page controller corro
 
 `FEmusic_immersive` is used for YouTube Music's Samples tab. It is not an artist-page discriminator and must not be used as the logo patch guard.
 
+## Exact-binary follow-up from 2026-12-11
+
+The user-provided YouTube Music 9.47.53 APK was rechecked against the recorded target hash and matches exactly:
+`bdd447535718579fd55da92007a34aafc67441b179561f1128dcca99ae2b1abe`.
+
+The following exact method descriptors were read from that APK's DEX tables:
+
+- `Ljcn.il(Ladrb;Ljava/lang/Object;)V` — artist header model binder.
+- `Ljcn.<init>(Landroid/content/Context;Ladml;Liyg;Lgiq;Ljhf;Laimm;Lils;Liux;Lbfj;Landroid/view/View;)V` — presenter constructor.
+- `Ljbq.a(Landroid/view/ViewGroup;)Ladrd;` — view factory method that contains a direct constructor invocation for `Ljcn`.
+
+The constructor has one normal `RETURN_VOID` exit in the target DEX. A constructor-completion diagnostic was added to the patch source, separate from the existing `il(...)` entry/bind diagnostics. This distinguishes three cases on device: presenter not instantiated, presenter instantiated but binder not reached, and binder reached. It does not change resolver behavior or claim that rendering is fixed.
+
+The latest device trace still shows route capture and the synthetic browse-dispatch entry, but no artist-header entry. Until the new constructor diagnostic is built and observed, the runtime cause remains unproven.
+
 ## Hook decision and remaining gap
 
 - Verified UI hook: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.
