@@ -99,15 +99,15 @@ internal object ArtistHeaderPresenterConstructorFingerprint : Fingerprint(
 )
 
 /**
- * Ljcc.il(Object) casts the model to Lanwe and delegates to the concrete
- * Ljcn.i(Ladrb;Lanwe;)V binder. Hook that concrete binder, not the unused
- * synthetic/bridge-shaped il overload.
+ * Verified directly in the target YouTube Music 9.47.53 DEX:
+ * Ljcn.il(Ladrb;Ljava/lang/Object;)V casts the model to Lanxw and binds
+ * the artist immersive header. Keep this exact obfuscated descriptor.
  */
 internal object ArtistHeaderBindFingerprint : Fingerprint(
     definingClass = "Ljcn;",
-    name = "i",
+    name = "il",
     returnType = "V",
-    parameters = listOf("Ladrb;", "Llanwe;")
+    parameters = listOf("Ladrb;", "Ljava/lang/Object;")
 )
 
 /**
