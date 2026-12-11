@@ -45,10 +45,13 @@ final class ArtistCatalogueIntrospector {
         for (String title : state.titles) {
             if (shown++ >= 5) break;
             if (sample.length() > 0) sample.append(" | ");
-            sample.append(title);
+            sample.append("[len=").append(title.length()).append("] \"")
+                    .append(title.replace("\\n", " ").replace("\\r", " ")).append("\"");
         }
-        lastDiagnostics = "nodes=" + state.nodes + ", messages=" + state.generatedMessages
+        lastDiagnostics = "root=" + response.getClass().getName()
+                + ", nodes=" + state.nodes + ", messages=" + state.generatedMessages
                 + ", wrappers=" + state.wrapperObjects + ", inaccessible=" + state.inaccessibleFields
+                + ", strings=" + state.charSequences + ", ByteStrings=" + state.byteStringsDecoded
                 + ", item-ID branches=" + state.catalogueIdBranches + ", titles=" + state.titles.size()
                 + (sample.length() == 0 ? "" : "; sample: " + sample);
         Log.i(TAG, "browse scan: " + lastDiagnostics);
@@ -60,6 +63,7 @@ final class ArtistCatalogueIntrospector {
             return NodeResult.EMPTY;
         }
         if (value instanceof CharSequence) {
+            state.charSequences++;
             String text = value.toString().trim();
             if (text.isEmpty()) return NodeResult.EMPTY;
             boolean itemId = CATALOGUE_ITEM_ID.matcher(text).matches();
@@ -68,6 +72,16 @@ final class ArtistCatalogueIntrospector {
         }
         if (value instanceof Number || value instanceof Boolean || value instanceof Character
                 || value instanceof Enum<?>) return NodeResult.EMPTY;
+        // ByteString values also occur inside repeated fields, maps and arrays,
+        // not only as direct fields on an obfuscated wrapper.
+        String decodedByteString = decodeByteString(value, state);
+        if (decodedByteString != null) {
+            String text = decodedByteString.trim();
+            if (text.isEmpty()) return NodeResult.EMPTY;
+            boolean itemId = CATALOGUE_ITEM_ID.matcher(text).matches();
+            return new NodeResult(itemId, itemId ? Collections.<String>emptyList()
+                    : Collections.singletonList(text), false);
+        }
         if (state.visited.put(value, Boolean.TRUE) != null) return NodeResult.EMPTY;
 
         List<String> localStrings = new ArrayList<>();
@@ -180,24 +194,25 @@ final class ArtistCatalogueIntrospector {
     }
 
     private static String readableString(Object value, State state) {
-        if (value instanceof CharSequence) return value.toString();
+        if (value instanceof CharSequence) {
+            state.charSequences++;
+            return value.toString();
+        }
+        return decodeByteString(value, state);
+    }
+
+    private static String decodeByteString(Object value, State state) {
         if (value == null) return null;
         String name = value.getClass().getName();
-        // GeneratedMessageLite stores proto `string`/`bytes` values in concrete
-        // subclasses such as ByteString$LiteralByteString and
-        // ByteString$BoundedByteString. Checking only the abstract base class
-        // misses those IDs entirely, so the catalogue scanner never sees the
-        // videoId/playlistId evidence needed to associate a title with a row.
-        if (isByteString(name)) {
-            try {
-                Object decoded = value.getClass().getMethod("toStringUtf8").invoke(value);
-                if (decoded instanceof String) {
-                    state.byteStringsDecoded++;
-                    return (String) decoded;
-                }
-            } catch (Throwable ignored) {
-                return null;
+        if (!isByteString(name)) return null;
+        try {
+            Object decoded = value.getClass().getMethod("toStringUtf8").invoke(value);
+            if (decoded instanceof String) {
+                state.byteStringsDecoded++;
+                return (String) decoded;
             }
+        } catch (Throwable ignored) {
+            // Not a readable ByteString implementation; continue ordinary traversal.
         }
         return null;
     }
@@ -228,6 +243,7 @@ final class ArtistCatalogueIntrospector {
         int inaccessibleFields;
         int catalogueIdBranches;
         int byteStringsDecoded;
+        int charSequences;
         final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
         final LinkedHashSet<String> titles = new LinkedHashSet<>();
     }
