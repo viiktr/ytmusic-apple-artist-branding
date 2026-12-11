@@ -542,6 +542,12 @@ public final class AppleArtistLogoPatch {
             pendingArtistPresenter = null;
             pendingAlternateArtistPresenter = null;
 
+            if (sameArtist) {
+                // A response captured during a temporary player/playlist detour
+                // is not necessarily the artist's browse catalogue.
+                pendingBrowseResponse = null;
+            }
+
             if (sameArtist && lastBoundHeader != null
                     && lastBoundHeader.generation == routeGeneration) {
                 existingHeader = lastBoundHeader;
