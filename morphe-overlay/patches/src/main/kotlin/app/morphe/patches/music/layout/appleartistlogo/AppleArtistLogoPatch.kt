@@ -59,6 +59,31 @@ val appleArtistLogoPatch = patch(
             }
         }
 
+        // Trace the route getter as an independent route-lifecycle signal. The event handler
+        // hook above may not run on every navigation path; this tells us whether YTM reads
+        // the route ID elsewhere while rendering an artist page.
+        ActiveBrowseRouteGetterFingerprint.method.apply {
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_OBJECT) index else null
+                }
+                .sortedDescending()
+
+            check(returnIndices.isNotEmpty()) {
+                "Active browse route getter has no RETURN_OBJECT exit to hook"
+            }
+
+            returnIndices.forEach { index ->
+                val instruction = getInstruction(index) as TwoRegisterInstruction
+                val register = instruction.registerA
+                addInstruction(
+                    index,
+                    "invoke-static/range { v$register .. v$register }, " +
+                        "$EXTENSION_CLASS->safeTraceActiveBrowseIdRead(Ljava/lang/String;)V"
+                )
+            }
+        }
+
         BrowseResponseBindFingerprint.let { fingerprint ->
             fingerprint.method.apply {
                 // Trace every invocation first: this is a multi-purpose synthetic lambda dispatcher.
