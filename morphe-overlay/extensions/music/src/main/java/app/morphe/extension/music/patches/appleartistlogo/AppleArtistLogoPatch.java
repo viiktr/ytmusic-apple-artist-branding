@@ -415,8 +415,6 @@ public final class AppleArtistLogoPatch {
                 gate = "stale generation";
             } else if (activeBrowseId == null) {
                 gate = "no active artist route";
-            } else if (responseGeneration != generation) {
-                gate = "no browse response for current route";
             } else if (lastBoundHeader == null) {
                 gate = "artist header not captured";
             } else if (lastBoundHeader.generation != generation) {
