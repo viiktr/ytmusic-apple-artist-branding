@@ -8,14 +8,11 @@ class AppleArtistLogoResolverTest {
     private final AppleArtistLogoResolver resolver = new AppleArtistLogoResolver();
 
     @Test
-    void missingHydrationMarkerIsAStableNoLogoResult() throws Exception {
+    void missingHydrationMarkerIsRetryable() throws Exception {
         AppleArtistLogoResolver.Result result =
                 resolver.parseArtistPage(42L, "https://music.apple.com/us/artist/42", "<html></html>");
 
-        assertNotNull(result);
-        assertEquals("42", result.artistId);
-        assertNull(result.logoUrl);
-        assertEquals(1f, result.aspectRatio);
+        assertNull(result);
     }
 
     @Test
