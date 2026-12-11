@@ -291,6 +291,35 @@ val appleArtistLogoPatch = patch(
                 )
             }
         }
+        
+        // YouTube Music has a second artist-header binder in this target version.
+        // It was fingerprinted but previously never instrumented, so routes using
+        // Ljcc could bind the visible title without ever notifying the logo feature.
+        ArtistHeaderAlternateBindFingerprint.method.apply {
+            addInstruction(
+                0,
+                "invoke-static/range { p0 .. p0 }, " +
+                    "$EXTENSION_CLASS->safeTraceArtistHeaderEntered(Ljava/lang/Object;)V"
+            )
+
+            val returnIndices = implementation!!.getInstructions()
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+
+            check(returnIndices.isNotEmpty()) {
+                "Alternate artist header binder has no RETURN_VOID exit to hook"
+            }
+
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeOnArtistHeaderBound(Ljava/lang/Object;)V"
+                )
+            }
+        }
 
 
     }
