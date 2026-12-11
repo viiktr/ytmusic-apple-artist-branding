@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -28,6 +29,7 @@ final class ArtistCatalogueIntrospector {
     private static final int MAX_NODES = 6000;
     private static final int MAX_DEPTH = 18;
     private static final int MAX_TITLES = 300;
+    private static final int MAX_TEXTS_PER_NODE = 512;
 
     private ArtistCatalogueIntrospector() { }
 
@@ -35,8 +37,9 @@ final class ArtistCatalogueIntrospector {
         if (response == null) return Collections.emptyList();
         State state = new State();
         scan(response, 0, state);
-        Log.i(TAG, "protobuf scan: nodes=" + state.nodes + ", generatedMessages="
-                + state.generatedMessages + ", inaccessibleFields=" + state.inaccessibleFields
+        Log.i(TAG, "browse scan: nodes=" + state.nodes + ", generatedMessages="
+                + state.generatedMessages + ", wrapperObjects=" + state.wrapperObjects
+                + ", inaccessibleFields=" + state.inaccessibleFields
                 + ", videoIdBranches=" + state.videoIdBranches + ", titleCandidates=" + state.titles.size());
         return new ArrayList<>(state.titles);
     }
@@ -65,6 +68,7 @@ final class ArtistCatalogueIntrospector {
                 NodeResult result = scan(child, depth + 1, state);
                 children.add(result);
                 hasVideo |= result.hasVideo;
+                if (state.nodes >= MAX_NODES) break;
             }
         } else if (value.getClass().isArray()) {
             int length = Math.min(Array.getLength(value), MAX_TITLES * 8);
@@ -73,20 +77,22 @@ final class ArtistCatalogueIntrospector {
                 children.add(result);
                 hasVideo |= result.hasVideo;
             }
-        } else if (isGeneratedMessage(value.getClass())) {
-            state.generatedMessages++;
+        } else if (isInspectableObject(value.getClass())) {
+            if (isGeneratedMessage(value.getClass())) state.generatedMessages++;
+            else state.wrapperObjects++;
             for (Class<?> type = value.getClass(); type != null && type != Object.class;
                     type = type.getSuperclass()) {
                 for (Field field : type.getDeclaredFields()) {
-                    if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
+                    if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive() || field.isSynthetic()) continue;
                     try {
                         field.setAccessible(true);
                         Object child = field.get(value);
-                        if (child instanceof String || child instanceof CharSequence) {
-                            String text = child.toString().trim();
+                        String readable = readableString(child);
+                        if (readable != null) {
+                            String text = readable.trim();
                             if (!text.isEmpty()) {
                                 if (VIDEO_ID.matcher(text).matches()) { hasVideo = true; state.videoIdBranches++; }
-                                else localStrings.add(text);
+                                else if (localStrings.size() < MAX_TEXTS_PER_NODE) localStrings.add(text);
                             }
                         } else if (child != null) {
                             NodeResult result = scan(child, depth + 1, state);
@@ -134,6 +140,35 @@ final class ArtistCatalogueIntrospector {
 
 
 
+    /*
+     * Browse callbacks may hand us an obfuscated YTM wrapper rather than the
+     * protobuf root itself. Traverse app/model objects too, but avoid JDK and
+     * Android framework graphs.
+     */
+    private static boolean isInspectableObject(Class<?> type) {
+        if (isGeneratedMessage(type)) return true;
+        String name = type.getName();
+        return !(name.startsWith("java.") || name.startsWith("javax.")
+                || name.startsWith("android.") || name.startsWith("androidx.")
+                || name.startsWith("kotlin.") || name.startsWith("sun.")
+                || name.startsWith("dalvik.") || name.startsWith("libcore."));
+    }
+
+    private static String readableString(Object value) {
+        if (value instanceof CharSequence) return value.toString();
+        if (value == null) return null;
+        String name = value.getClass().getName();
+        if ("com.google.protobuf.ByteString".equals(name) || name.endsWith(".ByteString")) {
+            try {
+                Object decoded = value.getClass().getMethod("toStringUtf8").invoke(value);
+                return decoded instanceof String ? (String) decoded : null;
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     private static boolean isPlausibleTrackTitle(String value) {
         String text = value.trim();
         if (text.length() < 2 || text.length() > 120) return false;
@@ -150,6 +185,7 @@ final class ArtistCatalogueIntrospector {
     private static final class State {
         int nodes;
         int generatedMessages;
+        int wrapperObjects;
         int inaccessibleFields;
         int videoIdBranches;
         final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
