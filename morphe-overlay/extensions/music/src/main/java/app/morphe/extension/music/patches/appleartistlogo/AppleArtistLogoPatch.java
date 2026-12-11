@@ -553,6 +553,7 @@ public final class AppleArtistLogoPatch {
 
         final String browseId;
         final long generation;
+        final long sequence;
         synchronized (LOCK) {
             if (activeBrowseId == null) {
                 // The page-event route is often only FEmusic_library_landing.
@@ -602,12 +603,10 @@ public final class AppleArtistLogoPatch {
             activeBrowseResponse = new WeakReference<>(response);
             responseBrowseId = browseId;
             responseGeneration = generation;
-            responseSequence++;
+            sequence = ++responseSequence;
             activeCatalogueTitles = Collections.emptyList();
             catalogueExtractionPending = true;
         }
-        final long sequence;
-        synchronized (LOCK) { sequence = responseSequence; }
         Log.i(TAG, "browse response captured; payload=" + response.getClass().getName());
 
         // Protobuf traversal is bounded and runs away from YTM's UI callback.
