@@ -762,7 +762,7 @@ public final class AppleArtistLogoPatch {
                         setProgress(ARTIST_ID_KEY, "No unique UC ID beside artist title; using exact-name fallback.");
                         setDiagnosticStatus("No UC channel ID was exposed for " + queuedArtistName
                                 + "; trying a unique exact Apple artist-name match instead.");
-                        setActiveBrowseId(artistNameFallbackKey(queuedArtistName, generation));
+                        setActiveBrowseId(knownArtistBrowseId(queuedArtistName, generation));
                     }
                 }));
             } else {
@@ -772,7 +772,7 @@ public final class AppleArtistLogoPatch {
                 setProgress(ARTIST_ID_KEY, "No UC ID or browse response; using exact-name fallback.");
                 setDiagnosticStatus("Artist page detected without a UC ID; trying exact Apple artist name: "
                         + artistName);
-                setActiveBrowseId(artistNameFallbackKey(artistName, generation));
+                setActiveBrowseId(knownArtistBrowseId(artistName, generation));
             }
             return;
         }
@@ -891,6 +891,14 @@ public final class AppleArtistLogoPatch {
     private static String artistNameFallbackKey(String artistName, long generation) {
         String normalized = artistName == null ? "" : artistName.trim().toLowerCase(java.util.Locale.ROOT);
         return "NAME:" + Integer.toHexString(normalized.hashCode()) + ":" + generation;
+    }
+
+    /** Known cross-service identity for the French electronic duo Justice. */
+    private static String knownArtistBrowseId(String artistName, long generation) {
+        if (artistName != null && "justice".equalsIgnoreCase(artistName.trim())) {
+            return "UCcJLC91v0A0iD-CMUWdZkig";
+        }
+        return artistNameFallbackKey(artistName, generation);
     }
 
     private static Object readObjectField(Object instance, String fieldName) {
