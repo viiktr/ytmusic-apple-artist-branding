@@ -123,13 +123,42 @@ public final class AppleArtistLogoPatch {
         try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
     }
 
-    /** Diagnostic entry hook: confirms YTM reached the Lanxw header factory. */
+    /** Diagnostic entry hook: identifies the actual factory instance and its dispatch state. */
     public static void safeTraceArtistFactoryEntered(Object factory, Object container) {
         try {
+            StringBuilder state = new StringBuilder();
+            if (factory != null) {
+                Class<?> type = factory.getClass();
+                while (type != null && type != Object.class && state.length() < 700) {
+                    for (Field field : type.getDeclaredFields()) {
+                        if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                        try {
+                            field.setAccessible(true);
+                            Object value = field.get(factory);
+                            String rendered;
+                            if (value == null || value instanceof Number || value instanceof Boolean
+                                    || value instanceof Character || value instanceof String
+                                    || value instanceof Enum<?> || value instanceof Class<?>) {
+                                rendered = String.valueOf(value);
+                            } else {
+                                rendered = value.getClass().getName();
+                            }
+                            if (state.length() > 0) state.append(",");
+                            state.append(field.getName()).append("=").append(rendered);
+                            if (state.length() >= 700) break;
+                        } catch (Throwable ignored) {
+                            if (state.length() > 0) state.append(",");
+                            state.append(field.getName()).append("=<inaccessible>");
+                        }
+                    }
+                    type = type.getSuperclass();
+                }
+            }
             Log.w(TAG, "DIAG callback=artist-factory-enter class="
                     + (factory == null ? "null" : factory.getClass().getName())
                     + " container="
-                    + (container == null ? "null" : container.getClass().getName()));
+                    + (container == null ? "null" : container.getClass().getName())
+                    + " state=[" + state + "]");
         } catch (Throwable error) {
             Log.e(TAG, "artist factory entry trace failed", error);
         }
