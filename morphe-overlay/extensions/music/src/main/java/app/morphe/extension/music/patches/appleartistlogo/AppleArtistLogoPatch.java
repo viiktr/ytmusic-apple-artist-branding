@@ -101,6 +101,7 @@ public final class AppleArtistLogoPatch {
     private static WeakReference<ViewGroup> activeLogoParent;
     private static WeakReference<View> lifecycleHost;
     private static View.OnAttachStateChangeListener headerAttachListener;
+    private static long lifecycleGeneration = -1L;
     private static final AppleArtistLogoResolver LOGO_RESOLVER = new AppleArtistLogoResolver();
     private static final ExecutorService LOGO_WORKER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "ytm-apple-artist-logo");
@@ -780,6 +781,12 @@ public final class AppleArtistLogoPatch {
             );
         }
         ensureHeaderAttachListener(host, generation);
+        host.post(() -> {
+            if (isCurrentBinding(browseId, generation, host, title)) {
+                title.setVisibility(View.VISIBLE);
+                setArtistTitleVisibility(host, artistName, View.VISIBLE);
+            }
+        });
         maybeResolveAndRender(generation);
     }
 
@@ -791,11 +798,13 @@ public final class AppleArtistLogoPatch {
     private static void ensureHeaderAttachListener(View host, long generation) {
         synchronized (LOCK) {
             View previous = lifecycleHost == null ? null : lifecycleHost.get();
-            if (previous == host && headerAttachListener != null) return;
+            if (previous == host && headerAttachListener != null
+                    && lifecycleGeneration == generation) return;
             if (previous != null && headerAttachListener != null) {
                 previous.removeOnAttachStateChangeListener(headerAttachListener);
             }
             lifecycleHost = new WeakReference<>(host);
+            lifecycleGeneration = generation;
             headerAttachListener = new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View view) {
                     if (view != host) return;
@@ -1053,8 +1062,9 @@ public final class AppleArtistLogoPatch {
                 String resolverReason = LOGO_RESOLVER.getLastDiagnostic();
                 Log.w(TAG, "Apple resolver returned no logo; artist=" + header.artistName
                         + "; reason=" + resolverReason);
+                restoreArtistTitle(header);
                 setProgress(APPLE_KEY, "No logo: " + resolverReason);
-                setProgress(DISPLAY_KEY, "Not displayed — Apple did not return a usable logo");
+                setProgress(DISPLAY_KEY, "Not displayed — artist name remains visible");
                 setDiagnosticStatus("Apple lookup failed for " + header.artistName + ": " + resolverReason);
                 releaseLookup(generation);
                 return;
@@ -1065,7 +1075,8 @@ public final class AppleArtistLogoPatch {
             Bitmap bitmap = downloadLogo(result.logoUrl);
             if (bitmap == null) {
                 Log.w(TAG, "logo image download/decode failed");
-                setProgress(DISPLAY_KEY, "Failed — image download/decode");
+                restoreArtistTitle(header);
+                setProgress(DISPLAY_KEY, "Failed — artist name remains visible");
                 setDiagnosticStatus("Apple logo found, but image download/decode failed.");
                 releaseLookup(generation);
                 return;
@@ -1334,6 +1345,38 @@ public final class AppleArtistLogoPatch {
                 && title.getWidth() > 0 && title.getHeight() > 0) {
             heroHost.removeOnLayoutChangeListener(listener[0]);
             place.run();
+        }
+    }
+
+    private static void restoreArtistTitle(BoundHeader header) {
+        if (header == null) return;
+        View host = header.host.get();
+        TextView presenterTitle = header.title.get();
+        if (host == null) return;
+        Runnable restore = () -> {
+            if (!isCurrentBinding(header.browseId, header.generation, host, presenterTitle)) return;
+            if (presenterTitle != null) presenterTitle.setVisibility(View.VISIBLE);
+            setArtistTitleVisibility(host, header.artistName, View.VISIBLE);
+        };
+        if (!host.post(restore)) restore.run();
+    }
+
+    private static void setArtistTitleVisibility(View root, String artistName, int visibility) {
+        if (root == null || artistName == null || artistName.trim().isEmpty()) return;
+        ArrayList<View> pending = new ArrayList<>();
+        pending.add(root);
+        for (int index = 0; index < pending.size() && index < 600; index++) {
+            View view = pending.get(index);
+            if (view instanceof TextView) {
+                CharSequence text = ((TextView) view).getText();
+                if (text != null && artistName.equals(text.toString().trim())) view.setVisibility(visibility);
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int child = 0; child < group.getChildCount() && pending.size() < 600; child++) {
+                    pending.add(group.getChildAt(child));
+                }
+            }
         }
     }
 
