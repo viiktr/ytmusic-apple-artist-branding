@@ -80,6 +80,28 @@ val appleArtistLogoPatch = patch(
             }
         }
 
+        ArtistHeaderPresenterConstructorFingerprint.method.apply {
+            // The exact target factory can instantiate Ljcn before its model binder runs.
+            // Trace constructor completion separately from the later il(...) binding.
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+
+            check(returnIndices.isNotEmpty()) {
+                "Artist header presenter constructor has no RETURN_VOID exit to hook"
+            }
+
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeTraceArtistPresenterConstructed(Ljava/lang/Object;)V"
+                )
+            }
+        }
+
         ArtistHeaderBindFingerprint.method.apply {
             // Trace entry separately from the post-bind callback. If entry appears without
             // the bound callback, the method is entered but its exit path differs.
