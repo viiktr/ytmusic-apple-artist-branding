@@ -1095,6 +1095,52 @@ public final class AppleArtistLogoPatch {
      * the same ancestor scrolling, scaling and collapsing-header transforms to
      * both. This avoids reconstructing coordinates in the distant hero host.
      */
+    /**
+     * The title TextView is not a reliable logo anchor: in the immersive artist
+     * header it can sit over the portrait itself. The verified Ljcn host is
+     * Lizx.f/header_info_container, a FrameLayout layered over the hero image.
+     * Anchor the wordmark to the largest visible hero ImageView and add it to
+     * that host's overlay, below the text/action region.
+     */
+    private static Rect findHeroImageBounds(ViewGroup host) {
+        ArrayList<View> pending = new ArrayList<>();
+        pending.add(host);
+        Rect best = null;
+        long bestArea = 0L;
+        for (int index = 0; index < pending.size() && index < 600; index++) {
+            View view = pending.get(index);
+            if (view instanceof ImageView && view != host
+                    && view.getVisibility() == View.VISIBLE && view.getAlpha() > 0.01f
+                    && view.getWidth() > 0 && view.getHeight() > 0) {
+                Rect visible = new Rect();
+                if (view.getGlobalVisibleRect(visible) && visible.width() > 0 && visible.height() > 0) {
+                    Rect local = new Rect(0, 0, view.getWidth(), view.getHeight());
+                    host.offsetDescendantRectToMyCoords(view, local);
+                    if (local.intersect(0, 0, host.getWidth(), host.getHeight())) {
+                        long area = (long) local.width() * (long) local.height();
+                        if (area > bestArea) {
+                            best = local;
+                            bestArea = area;
+                        }
+                    }
+                }
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int child = 0; child < group.getChildCount() && pending.size() < 600; child++) {
+                    pending.add(group.getChildAt(child));
+                }
+            }
+        }
+        // The header_info_container itself is still a safe overlay host if a
+        // future YTM build moves the hero image into a non-ImageView drawable.
+        if (best == null || best.width() < host.getWidth() / 3
+                || best.height() < host.getHeight() / 4) {
+            return new Rect(0, 0, host.getWidth(), host.getHeight());
+        }
+        return best;
+    }
+
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
         View hostView = header.host.get();
         if (!(hostView instanceof ViewGroup) || !isDescendantOf(title, hostView)) {
@@ -1103,14 +1149,7 @@ public final class AppleArtistLogoPatch {
             releaseLookup(header.generation);
             return;
         }
-
-        ViewParent rawParent = title.getParent();
-        if (!(rawParent instanceof ViewGroup)) {
-            setDiagnosticStatus("Image loaded, but artist title has no ViewGroup parent.");
-            releaseLookup(header.generation);
-            return;
-        }
-        ViewGroup titleParent = (ViewGroup) rawParent;
+        ViewGroup heroHost = (ViewGroup) hostView;
 
         ImageView image = new ImageView(title.getContext());
         image.setImageDrawable(new BitmapDrawable(title.getResources(), bitmap));
@@ -1121,49 +1160,54 @@ public final class AppleArtistLogoPatch {
 
         Runnable place = () -> {
             if (!isArtistLogosEnabled()
-                    || !isCurrentBinding(header.browseId, header.generation, hostView, title)
-                    || title.getParent() != titleParent
+                    || !isCurrentBinding(header.browseId, header.generation, heroHost, title)
+                    || heroHost.getWidth() <= 0 || heroHost.getHeight() <= 0
                     || title.getWidth() <= 0 || title.getHeight() <= 0
-                    || titleParent.getWidth() <= 0 || titleParent.getHeight() <= 0) {
-                Log.w(TAG, "logo placement skipped: title binding or parent is not ready");
-                setDiagnosticStatus("Image loaded, but title/parent dimensions or binding were not ready.");
+                    || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
+                Log.w(TAG, "logo placement skipped: hero host or title binding is not ready");
+                setDiagnosticStatus("Image loaded, but hero host or title binding was not ready.");
                 releaseLookup(header.generation);
                 return;
             }
 
-            // Ask Android to map the actual title descendant into its immediate
-            // parent's coordinate system. This accounts for nested offsets,
-            // scroll, and view matrices without guessing from screen coordinates.
-            Rect mappedBounds = new Rect(0, 0, title.getWidth(), title.getHeight());
-            titleParent.offsetDescendantRectToMyCoords(title, mappedBounds);
-            RectF bounds = new RectF(mappedBounds);
-            if (!bounds.intersect(0f, 0f, titleParent.getWidth(), titleParent.getHeight())
-                    || bounds.width() <= 0f || bounds.height() <= 0f) {
-                setDiagnosticStatus("Image loaded, but mapped artist-title bounds are outside the immediate parent.");
+            Rect hero = findHeroImageBounds(heroHost);
+            float heroWidth = hero.width();
+            float heroHeight = hero.height();
+            float bitmapRatio = (float) bitmap.getWidth() / (float) bitmap.getHeight();
+            // Keep the wordmark in the lower-left portion of the hero image,
+            // away from faces typically centered in the artwork.
+            float maxWidth = heroWidth * 0.72f;
+            float maxHeight = heroHeight * 0.20f;
+            float logoWidth = Math.min(maxWidth, maxHeight * bitmapRatio);
+            float logoHeight = logoWidth / bitmapRatio;
+            if (logoWidth < 1f || logoHeight < 1f) {
+                setDiagnosticStatus("Image loaded, but hero image bounds were too small.");
                 releaseLookup(header.generation);
                 return;
             }
 
-            int left = (int) Math.floor(bounds.left);
-            int top = (int) Math.floor(bounds.top);
-            int right = (int) Math.ceil(bounds.right);
-            int bottom = (int) Math.ceil(bounds.bottom);
+            int left = Math.round(hero.left + heroWidth * 0.06f);
+            int bottom = Math.round(hero.bottom - heroHeight * 0.10f);
+            int right = Math.round(left + logoWidth);
+            int top = Math.round(bottom - logoHeight);
             image.layout(left, top, right, bottom);
-            titleParent.getOverlay().add(image);
+            heroHost.getOverlay().add(image);
             title.setVisibility(View.INVISIBLE);
 
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
-            activeLogoParent = new WeakReference<>(titleParent);
-            setProgress(DISPLAY_KEY, "Displayed in title-parent overlay");
-            setDiagnosticStatus("Displayed Apple artist logo in title parent: " + header.artistName
-                    + "; bounds=" + bounds + "; parent=" + titleParent.getClass().getName());
-            Log.w(TAG, "DIAG title-parent-overlay artist=" + header.artistName
-                    + " bounds=" + bounds + " parent=" + titleParent.getClass().getName());
+            activeLogoParent = new WeakReference<>(heroHost);
+            setProgress(DISPLAY_KEY, "Displayed in hero-image overlay");
+            setDiagnosticStatus("Displayed Apple artist logo in hero overlay: " + header.artistName
+                    + "; heroBounds=" + hero + "; logoBounds=" + left + "," + top + ","
+                    + (right - left) + "x" + (bottom - top));
+            Log.w(TAG, "DIAG hero-image-overlay artist=" + header.artistName
+                    + " heroBounds=" + hero + " logoBounds=" + left + "," + top
+                    + "," + (right - left) + "x" + (bottom - top));
         };
 
-        if (title.getWidth() > 0 && title.getHeight() > 0
-                && titleParent.getWidth() > 0 && titleParent.getHeight() > 0) {
+        if (heroHost.getWidth() > 0 && heroHost.getHeight() > 0
+                && title.getWidth() > 0 && title.getHeight() > 0) {
             place.run();
             return;
         }
@@ -1171,15 +1215,15 @@ public final class AppleArtistLogoPatch {
         final View.OnLayoutChangeListener[] listener = new View.OnLayoutChangeListener[1];
         listener[0] = (view, left, top, right, bottom,
                        oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (title.getWidth() <= 0 || title.getHeight() <= 0
-                    || titleParent.getWidth() <= 0 || titleParent.getHeight() <= 0) return;
-            title.removeOnLayoutChangeListener(listener[0]);
+            if (heroHost.getWidth() <= 0 || heroHost.getHeight() <= 0
+                    || title.getWidth() <= 0 || title.getHeight() <= 0) return;
+            heroHost.removeOnLayoutChangeListener(listener[0]);
             place.run();
         };
-        title.addOnLayoutChangeListener(listener[0]);
-        if (title.getWidth() > 0 && title.getHeight() > 0
-                && titleParent.getWidth() > 0 && titleParent.getHeight() > 0) {
-            title.removeOnLayoutChangeListener(listener[0]);
+        heroHost.addOnLayoutChangeListener(listener[0]);
+        if (heroHost.getWidth() > 0 && heroHost.getHeight() > 0
+                && title.getWidth() > 0 && title.getHeight() > 0) {
+            heroHost.removeOnLayoutChangeListener(listener[0]);
             place.run();
         }
     }
