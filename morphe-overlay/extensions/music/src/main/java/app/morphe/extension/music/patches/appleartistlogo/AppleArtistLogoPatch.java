@@ -423,10 +423,12 @@ public final class AppleArtistLogoPatch {
         // overlay host), so do not search only that host's subtree for a duplicate.
         // renderLogo converts the title's screen coordinates into host-local coordinates.
         TextView title = fieldTitle;
-        if (title == null || title.getWidth() <= 0 || title.getHeight() <= 0) {
-            Log.w(TAG, "artist header title view is not laid out; field=" + titleField);
+        if (title == null) {
+            Log.w(TAG, "artist header title field is not a TextView; field=" + titleField);
             return;
         }
+        // Presenter binding normally happens before Android's first layout pass.
+        // Capture the real title now; rendering waits for its measured bounds below.
         Log.i(TAG, "artist header captured; root=" + host.getClass().getName()
                 + ", titleView=" + title.getClass().getName());
 
@@ -826,10 +828,27 @@ public final class AppleArtistLogoPatch {
             activeLogoParent = new WeakReference<>(overlayHost);
         };
         if (title.getWidth() > 0 && title.getHeight() > 0
-                && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) place.run();
-        else if (!title.post(place)) {
-            Log.w(TAG, "logo placement skipped: title view rejected layout post");
-            releaseLookup(header.generation);
+                && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) {
+            place.run();
+            return;
+        }
+
+        // A single post is not a layout guarantee: the next queue turn can still
+        // precede measure/layout. Wait for the actual title bounds instead of
+        // abandoning a successful Apple lookup before the header is laid out.
+        final View.OnLayoutChangeListener[] listener = new View.OnLayoutChangeListener[1];
+        listener[0] = (view, left, top, right, bottom,
+                       oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (title.getWidth() <= 0 || title.getHeight() <= 0
+                    || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) return;
+            title.removeOnLayoutChangeListener(listener[0]);
+            place.run();
+        };
+        title.addOnLayoutChangeListener(listener[0]);
+        if (title.getWidth() > 0 && title.getHeight() > 0
+                && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) {
+            title.removeOnLayoutChangeListener(listener[0]);
+            place.run();
         }
     }
 
