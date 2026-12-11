@@ -488,7 +488,7 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            host.post(() -> {
+            boolean posted = host.post(() -> {
                 if (!isArtistLogosEnabled()
                         || !isCurrentBinding(header.browseId, header.generation, host, title)
                         || title.getParent() == null) {
@@ -497,8 +497,11 @@ public final class AppleArtistLogoPatch {
                     return;
                 }
                 renderLogo(header, title, bitmap);
-                Log.i(TAG, "logo overlay rendered");
             });
+            if (!posted) {
+                Log.w(TAG, "logo discarded: host view rejected UI post");
+                releaseLookup(generation);
+            }
         }));
     }
 
@@ -570,7 +573,10 @@ public final class AppleArtistLogoPatch {
     /** Overlay the wordmark in the title's position, using the verified hero host's coordinates. */
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
         View hostView = header.host.get();
-        if (!(hostView instanceof ViewGroup) || title.getParent() == null) return;
+        if (!(hostView instanceof ViewGroup) || title.getParent() == null) {
+            releaseLookup(header.generation);
+            return;
+        }
         ViewGroup overlayHost = (ViewGroup) hostView;
 
         ImageView image = new ImageView(title.getContext());
@@ -587,7 +593,11 @@ public final class AppleArtistLogoPatch {
                     || !isCurrentBinding(header.browseId, header.generation, hostView, title)
                     || title.getParent() == null
                     || title.getWidth() <= 0 || title.getHeight() <= 0
-                    || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) return;
+                    || overlayHost.getWidth() <= 0 || overlayHost.getHeight() <= 0) {
+                Log.w(TAG, "logo placement skipped: header is no longer ready");
+                releaseLookup(header.generation);
+                return;
+            }
 
             // ViewOverlay coordinates are local to overlayHost, not title.getParent().
             // Convert both views through window coordinates so nested header layouts
@@ -604,6 +614,7 @@ public final class AppleArtistLogoPatch {
             if (right <= 0 || bottom <= 0 || left >= overlayHost.getWidth()
                     || top >= overlayHost.getHeight()) {
                 Log.w(TAG, "logo discarded: title is outside the hero overlay host");
+                releaseLookup(header.generation);
                 return;
             }
 
@@ -616,7 +627,10 @@ public final class AppleArtistLogoPatch {
         };
         if (title.getWidth() > 0 && title.getHeight() > 0
                 && overlayHost.getWidth() > 0 && overlayHost.getHeight() > 0) place.run();
-        else title.post(place);
+        else if (!title.post(place)) {
+            Log.w(TAG, "logo placement skipped: title view rejected layout post");
+            releaseLookup(header.generation);
+        }
     }
 
     private static void removeActiveLogo() {
