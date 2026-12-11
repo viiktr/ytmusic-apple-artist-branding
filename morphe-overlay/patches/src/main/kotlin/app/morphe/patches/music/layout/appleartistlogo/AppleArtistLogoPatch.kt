@@ -57,8 +57,8 @@ val appleArtistLogoPatch = patch(
                 // the callback belongs at original index + 2 (after the field write).
                 addInstruction(
                     index + 2,
-                    "invoke-static/range { v$register .. v$register }, " +
-                        "$EXTENSION_CLASS->safeSetActiveBrowseId(Ljava/lang/String;)V"
+                    "invoke-static { v$register, p2 }, " +
+                        "$EXTENSION_CLASS->safeSetActiveBrowseId(Ljava/lang/String;Ljava/util/Map;)V"
                 )
             }
         }
