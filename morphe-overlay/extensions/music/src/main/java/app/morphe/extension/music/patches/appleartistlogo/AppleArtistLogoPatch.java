@@ -116,6 +116,10 @@ public final class AppleArtistLogoPatch {
      */
     public static void safeClearActiveBrowseId() {
         Log.w(TAG, "DIAG callback=route-clear");
+        setProgress(ARTIST_KEY, "Waiting for an artist page");
+        setProgress(ARTIST_ID_KEY, "Waiting for an artist route");
+        setProgress(APPLE_KEY, "Not started");
+        setProgress(DISPLAY_KEY, "Waiting");
         setDiagnosticStatus("Waiting for an artist route.");
         ensureSettingListenerRegistered();
         try { clearActiveBrowseId(); } catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
@@ -123,6 +127,8 @@ public final class AppleArtistLogoPatch {
 
     public static void safeSetActiveBrowseId(String browseId) {
         Log.w(TAG, "DIAG callback=route-set browseId=" + browseId);
+        setProgress(ARTIST_ID_KEY, browseId != null && browseId.trim().startsWith("UC")
+                ? "Detected: " + browseId.trim() : "Not an artist ID: " + String.valueOf(browseId));
         setDiagnosticStatus("Route detected: " + browseId);
         ensureSettingListenerRegistered();
         try { setActiveBrowseId(browseId); } catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
@@ -261,18 +267,24 @@ public final class AppleArtistLogoPatch {
 
 
     private static final String STATUS_KEY = "morphe_apple_artist_logos_status";
+    private static final String ARTIST_KEY = "morphe_apple_artist_logos_progress_artist";
+    private static final String ARTIST_ID_KEY = "morphe_apple_artist_logos_progress_id";
+    private static final String APPLE_KEY = "morphe_apple_artist_logos_progress_apple";
+    private static final String DISPLAY_KEY = "morphe_apple_artist_logos_progress_display";
     private static volatile String diagnosticStatus = "Waiting for an artist page.";
 
-    /** Persist the latest diagnostic stage so a read-only Appearance preference can display it. */
+    /** Persist a small set of independent stages for the live Appearance status panel. */
+    private static void setProgress(String key, String value) {
+        try {
+            Setting.preferences.preferences.edit().putString(key, value == null ? "—" : value).apply();
+        } catch (Throwable error) {
+            Log.w(TAG, "could not persist progress field " + key, error);
+        }
+    }
+
     private static void setDiagnosticStatus(String status) {
         diagnosticStatus = status == null ? "Unknown status." : status;
-        try {
-            Setting.preferences.preferences.edit()
-                    .putString(STATUS_KEY, diagnosticStatus)
-                    .apply();
-        } catch (Throwable error) {
-            Log.w(TAG, "could not persist diagnostic status", error);
-        }
+        setProgress(STATUS_KEY, diagnosticStatus);
         Log.w(TAG, "STATUS " + diagnosticStatus);
     }
 
@@ -443,6 +455,9 @@ public final class AppleArtistLogoPatch {
         Object pendingAlternatePresenter = null;
         synchronized (LOCK) {
             activeBrowseId = isArtistBrowseId(browseId) ? browseId.trim() : null;
+            setProgress(ARTIST_ID_KEY, activeBrowseId == null
+                    ? "Missing — current route is not a UC artist channel"
+                    : "Detected: " + activeBrowseId);
             activeBrowseResponse = null;
             responseBrowseId = null;
             responseGeneration = 0L;
@@ -623,6 +638,7 @@ public final class AppleArtistLogoPatch {
         String artistName = title.getText().toString().trim();
         Log.i(TAG, source + " artist header captured; root=" + host.getClass().getName()
                 + ", titleView=" + title.getClass().getName());
+        setProgress(ARTIST_KEY, artistName);
         setDiagnosticStatus(source + " header found: artist=" + artistName
                 + "; host=" + host.getClass().getSimpleName()
                 + "; titleBounds=" + title.getWidth() + "x" + title.getHeight());
@@ -821,6 +837,7 @@ public final class AppleArtistLogoPatch {
      */
     private static void maybeResolveAndRender(long generation) {
         if (!isArtistLogosEnabled()) {
+            setProgress(DISPLAY_KEY, "Disabled in Appearance");
             setDiagnosticStatus("Artist logos disabled in Appearance settings.");
             Log.i(TAG, "resolve gate: feature disabled");
             return;
@@ -852,6 +869,8 @@ public final class AppleArtistLogoPatch {
         }
         Log.i(TAG, "resolve started; artist=" + header.artistName
                 + ", catalogueTitles=" + titles.size());
+        setProgress(APPLE_KEY, "Searching Apple Music…");
+        setProgress(DISPLAY_KEY, "Waiting for Apple result");
         setDiagnosticStatus("Apple lookup started: " + header.artistName);
 
         LOGO_WORKER.execute(() -> runWorkerSafely(() -> {
@@ -859,14 +878,19 @@ public final class AppleArtistLogoPatch {
                     LOGO_RESOLVER.resolve(header.browseId, header.artistName, titles);
             if (result == null || result.logoUrl == null || result.logoUrl.isEmpty()) {
                 Log.w(TAG, "Apple resolver returned no logo; artist=" + header.artistName);
+                setProgress(APPLE_KEY, "No verified artist logo found");
+                setProgress(DISPLAY_KEY, "Not displayed — no logo returned");
                 setDiagnosticStatus("Apple lookup returned no logo: " + header.artistName);
                 releaseLookup(generation);
                 return;
             }
+            setProgress(APPLE_KEY, "Verified logo found");
+            setProgress(DISPLAY_KEY, "Downloading logo image…");
             setDiagnosticStatus("Apple logo found; downloading image: " + header.artistName);
             Bitmap bitmap = downloadLogo(result.logoUrl);
             if (bitmap == null) {
                 Log.w(TAG, "logo image download/decode failed");
+                setProgress(DISPLAY_KEY, "Failed — image download/decode");
                 setDiagnosticStatus("Apple logo found, but image download/decode failed.");
                 releaseLookup(generation);
                 return;
@@ -877,6 +901,7 @@ public final class AppleArtistLogoPatch {
             if (host == null || title == null || !isCurrentBinding(header.browseId,
                     header.generation, host, title)) {
                 Log.w(TAG, "logo discarded: artist header binding became stale");
+                setProgress(DISPLAY_KEY, "Cancelled — artist page changed during lookup");
                 setDiagnosticStatus("Image loaded, but header binding became stale.");
                 releaseLookup(generation);
                 return;
@@ -1031,6 +1056,7 @@ public final class AppleArtistLogoPatch {
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
             activeLogoParent = new WeakReference<>(overlayHost);
+            setProgress(DISPLAY_KEY, "Displayed successfully");
             setDiagnosticStatus("Displayed Apple artist logo: " + header.artistName);
         };
         if (title.getWidth() > 0 && title.getHeight() > 0
