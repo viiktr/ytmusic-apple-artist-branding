@@ -45,6 +45,17 @@ internal object BrowseResponseBindFingerprint : Fingerprint(
 )
 
 /**
+ * Factory registered for the Lanxw artist header model. Its switch case 5
+ * constructs Ljcn in the exact target APK.
+ */
+internal object ArtistHeaderFactoryFingerprint : Fingerprint(
+    definingClass = "Ljbq;",
+    name = "a",
+    returnType = "Ladrd;",
+    parameters = listOf("Landroid/view/ViewGroup;")
+)
+
+/**
  * The artist immersive-header presenter constructor, verified in target DEX.
  * Its return is traced to distinguish presenter creation from model binding.
  */
