@@ -104,8 +104,7 @@ public final class AppleArtistLogoPatch {
     private static String activeLogoArtistName;
     private static WeakReference<ViewGroup> activeLogoParent;
     // Keep the decoded wordmark and its exact artwork anchor across temporary header detaches.
-    private static Bitmap cachedLogoBitmap;
-    private static String cachedLogoArtistName;
+    private static final Map<String, Bitmap> cachedLogoBitmaps = new LinkedHashMap<>();
     private static WeakReference<View> activeHeroArtwork;
     private static WeakReference<View> lifecycleHost;
     private static View.OnAttachStateChangeListener headerAttachListener;
@@ -525,12 +524,6 @@ public final class AppleArtistLogoPatch {
         synchronized (LOCK) {
             activeBrowseId = isArtistIdentityKey(browseId) ? browseId.trim() : null;
             activeHeroArtwork = null;
-            if (activeBrowseId == null || cachedLogoArtistName == null
-                    || !cachedLogoArtistName.equalsIgnoreCase(lastBoundHeader == null ? "" : lastBoundHeader.artistName)) {
-                // The new artist header will populate a fresh cache after its logo resolves.
-                cachedLogoBitmap = null;
-                cachedLogoArtistName = null;
-            }
             setProgress(ARTIST_ID_KEY, activeBrowseId == null
                     ? "Missing — current route is not an artist identity"
                     : (activeBrowseId.startsWith("NAME:")
@@ -842,9 +835,8 @@ public final class AppleArtistLogoPatch {
                         Bitmap cached;
                         synchronized (LOCK) {
                             header = lastBoundHeader;
-                            cached = header != null && cachedLogoArtistName != null
-                                    && cachedLogoArtistName.equalsIgnoreCase(header.artistName)
-                                    ? cachedLogoBitmap : null;
+                            cached = header == null ? null : cachedLogoBitmaps.get(
+                                    header.artistName.toLowerCase(java.util.Locale.ROOT));
                         }
                         if (header != null && cached != null) {
                             View headerHost = header.host.get();
@@ -1146,8 +1138,11 @@ public final class AppleArtistLogoPatch {
 
             synchronized (LOCK) {
                 if (header.generation == routeGeneration && header.browseId.equals(activeBrowseId)) {
-                    cachedLogoBitmap = bitmap;
-                    cachedLogoArtistName = header.artistName;
+                    cachedLogoBitmaps.put(header.artistName.toLowerCase(java.util.Locale.ROOT), bitmap);
+                    while (cachedLogoBitmaps.size() > 12) {
+                        String oldest = cachedLogoBitmaps.keySet().iterator().next();
+                        cachedLogoBitmaps.remove(oldest);
+                    }
                 }
             }
             View host = header.host.get();
