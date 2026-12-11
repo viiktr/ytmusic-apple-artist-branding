@@ -969,7 +969,9 @@ public final class AppleArtistLogoPatch {
      */
     private static String artistBitmapCacheKey(String artistName) {
         String normalized = artistName == null ? "" : artistName.trim().toLowerCase(java.util.Locale.ROOT);
-        return "ARTIST:" + Integer.toHexString(normalized.hashCode());
+        // Keep the full normalized identity: String.hashCode() can collide and
+        // must never let one artist inherit another artist's wordmark.
+        return "ARTIST:" + normalized;
     }
 
     /** Known cross-service identity for the French electronic duo Justice. */
@@ -1286,13 +1288,17 @@ public final class AppleArtistLogoPatch {
                         .equals(AppleCatalogueMatcher.artistKey(target.artistName))) {
                 renderBitmapOnCurrentHeader(target, bitmap);
             } else {
+                // This binding is still the latest one but is not renderable
+                // (for example, its title view was detached). Do not spin a
+                // lookup loop against the same dead view; the next real bind or
+                // attach callback will retry from the decoded-bitmap cache.
                 releaseLookup(target.generation);
-                maybeResolveAndRender(target.generation);
             }
         });
         if (!posted) {
+            // The host is no longer able to accept UI work. Keep the decoded
+            // bitmap cached and wait for the next presenter bind/attach.
             releaseLookup(target.generation);
-            maybeResolveAndRender(target.generation);
         }
     }
 
