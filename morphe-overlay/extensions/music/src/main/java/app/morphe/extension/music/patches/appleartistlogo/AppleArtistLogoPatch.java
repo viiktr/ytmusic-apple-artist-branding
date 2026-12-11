@@ -556,31 +556,45 @@ public final class AppleArtistLogoPatch {
         if (presenter == null) return;
         View host = readViewField(presenter, "f");
         TextView presenterTitle = readTextViewField(presenter, titleField);
-        if (host instanceof ViewGroup) {
-            dumpHeaderTextViews((ViewGroup) host);
-            if (presenterTitle != null && presenterTitle.getText() != null) {
-                String artistName = presenterTitle.getText().toString().trim();
-                TextView visibleTitle = findVisibleTitle((ViewGroup) host, artistName);
-                if (visibleTitle != null) {
-                    int[] fieldXY = new int[2];
-                    int[] visibleXY = new int[2];
-                    presenterTitle.getLocationOnScreen(fieldXY);
-                    visibleTitle.getLocationOnScreen(visibleXY);
-                    Log.w(TAG, "DIAG Ljcn title-selection field=" + presenterTitle.getClass().getName()
-                            + "@" + Integer.toHexString(System.identityHashCode(presenterTitle))
-                            + " xy=" + fieldXY[0] + "," + fieldXY[1]
-                            + " size=" + presenterTitle.getWidth() + "x" + presenterTitle.getHeight()
-                            + " selected=" + visibleTitle.getClass().getName()
-                            + "@" + Integer.toHexString(System.identityHashCode(visibleTitle))
-                            + " xy=" + visibleXY[0] + "," + visibleXY[1]
-                            + " size=" + visibleTitle.getWidth() + "x" + visibleTitle.getHeight());
-                    presenterTitle = visibleTitle;
-                } else {
-                    Log.w(TAG, "DIAG Ljcn title-selection: no visible exact artist title inside presenter host; retaining field "
-                            + titleField);
-                }
-            }
+
+        // Ljcn.g is the title view wired by the artist presenter itself. Do not
+        // replace it with a heuristic match from the host hierarchy: that host
+        // contains multiple text views and can include title-like labels layered
+        // over the hero artwork. A duplicate match is not proof of title identity.
+        if (!(host instanceof ViewGroup) || presenterTitle == null
+                || !isDescendantOf(presenterTitle, host)) {
+            setDiagnosticStatus("Ljcn presenter title rejected: host="
+                    + (host instanceof ViewGroup)
+                    + "; titleField=" + (presenterTitle != null)
+                    + "; titleInsideHost=" + (presenterTitle != null && isDescendantOf(presenterTitle, host))
+                    + ". No logo placed.");
+            Log.w(TAG, "DIAG Ljcn presenter title rejected; refusing hierarchy fallback");
+            return;
         }
+
+        String artistName = presenterTitle.getText() == null
+                ? "" : presenterTitle.getText().toString().trim();
+        int[] screen = new int[2];
+        presenterTitle.getLocationOnScreen(screen);
+        String resourceName = "no-id";
+        try {
+            if (presenterTitle.getId() != View.NO_ID) {
+                resourceName = presenterTitle.getResources().getResourceEntryName(presenterTitle.getId());
+            }
+        } catch (Throwable ignored) {
+            resourceName = "unresolved-id-" + presenterTitle.getId();
+        }
+
+        Log.w(TAG, "DIAG Ljcn authoritative-title field=" + titleField
+                + " view=" + presenterTitle.getClass().getName()
+                + " id=" + resourceName
+                + " text=" + artistName
+                + " screen=" + screen[0] + "," + screen[1]
+                + " size=" + presenterTitle.getWidth() + "x" + presenterTitle.getHeight());
+        setDiagnosticStatus("Ljcn presenter title: " + artistName
+                + "; id=" + resourceName
+                + "; screenY=" + screen[1]
+                + "; size=" + presenterTitle.getWidth() + "x" + presenterTitle.getHeight());
         bindResolvedHeaderViews(presenter, host, presenterTitle, "Ljcn");
     }
 
