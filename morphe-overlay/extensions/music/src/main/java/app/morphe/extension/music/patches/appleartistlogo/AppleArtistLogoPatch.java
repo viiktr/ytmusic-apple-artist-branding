@@ -811,6 +811,27 @@ public final class AppleArtistLogoPatch {
             );
         }
         ensureHeaderAttachListener(host, generation);
+
+        // A returning artist may reuse the same attached header without an
+        // attach-state transition. Reapply that artist's cached bitmap on every
+        // fresh presenter bind instead of relying exclusively on onViewAttached.
+        final Bitmap cachedBitmap;
+        synchronized (LOCK) {
+            cachedBitmap = cachedLogoBitmaps.get(artistName.toLowerCase(java.util.Locale.ROOT));
+        }
+        if (cachedBitmap != null) {
+            boolean posted = host.post(() -> {
+                if (isCurrentBinding(browseId, generation, host, title)) {
+                    renderLogo(lastBoundHeader, title, cachedBitmap);
+                }
+            });
+            if (posted) {
+                setProgress(DISPLAY_KEY, "Restoring cached logo for returning artist…");
+                setDiagnosticStatus("Restoring cached Apple logo on presenter rebind: " + artistName);
+                return;
+            }
+        }
+
         host.post(() -> {
             if (isCurrentBinding(browseId, generation, host, title)
                     && (activeLogoView == null || activeLogoView.get() == null)) {
