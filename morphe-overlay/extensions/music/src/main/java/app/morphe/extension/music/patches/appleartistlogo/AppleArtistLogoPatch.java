@@ -52,6 +52,7 @@ public final class AppleArtistLogoPatch {
      * extension has been loaded by Morphe.
      */
     private static boolean settingListenerRegistered;
+    private static volatile String lastObservedRoute;
     private static final SharedPreferences.OnSharedPreferenceChangeListener SETTING_LISTENER =
             (preferences, key) -> {
                 if (key == null || ENABLED_KEY.equals(key)) {
@@ -129,24 +130,37 @@ public final class AppleArtistLogoPatch {
         try { clearActiveBrowseId(); } catch (Throwable error) { Log.e(TAG, "route-clear callback failed", error); }
     }
 
-    public static void safeSetActiveBrowseId(String browseId, Map<?, ?> routeArguments) {
+    public static void safeSetActiveBrowseId(String browseId) {
+        lastObservedRoute = browseId;
+        Log.w(TAG, "DIAG callback=route-set route=" + browseId);
+        setProgress(ARTIST_ID_KEY, isArtistBrowseId(browseId)
+                ? "Detected: " + browseId.trim() : "Awaiting UC ID from route arguments");
+        setDiagnosticStatus("Route detected: " + browseId);
+        ensureSettingListenerRegistered();
+        try { setActiveBrowseId(browseId); }
+        catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
+    }
+
+    /** Separate range-safe hook for route arguments; avoids DEX 35c register limits. */
+    public static void safeTraceRouteArguments(Map<?, ?> routeArguments) {
+        if (isArtistBrowseId(lastObservedRoute)) return;
         Set<String> channelIds = new LinkedHashSet<>();
         collectArtistChannelIds(routeArguments, channelIds, 0);
-        String selected = isArtistBrowseId(browseId) ? browseId.trim()
-                : channelIds.size() == 1 ? channelIds.iterator().next() : null;
+        String selected = channelIds.size() == 1 ? channelIds.iterator().next() : null;
         String argumentSummary = routeArguments == null ? "null"
                 : "keys=" + routeArguments.keySet();
-        Log.w(TAG, "DIAG callback=route-set route=" + browseId
+        Log.w(TAG, "DIAG route arguments route=" + lastObservedRoute
                 + " " + argumentSummary + " UC-candidates=" + channelIds);
         setProgress(ARTIST_ID_KEY, selected != null
-                ? "Detected: " + selected
-                : "Awaiting unique UC ID; route=" + String.valueOf(browseId)
+                ? "Detected from route args: " + selected
+                : "Awaiting unique UC ID; route=" + String.valueOf(lastObservedRoute)
                     + "; candidates=" + channelIds.size());
-        setDiagnosticStatus("Route=" + browseId + "; route args " + argumentSummary
+        setDiagnosticStatus("Route=" + lastObservedRoute + "; " + argumentSummary
                 + "; UC candidates=" + channelIds);
-        ensureSettingListenerRegistered();
-        try { setActiveBrowseId(selected); }
-        catch (Throwable error) { Log.e(TAG, "route callback failed", error); }
+        if (selected != null) {
+            try { setActiveBrowseId(selected); }
+            catch (Throwable error) { Log.e(TAG, "route-argument identity callback failed", error); }
+        }
     }
 
     /** Bounded scan of YTM's route-argument map; only a unique UC channel ID is accepted. */
