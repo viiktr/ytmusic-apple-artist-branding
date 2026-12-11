@@ -1,5 +1,5 @@
 /*
- * Target fingerprints verified against YouTube Music 9.47.53.4 (94753240).
+ * Target app version: YouTube Music 9.47.53 (version code 94753240).
  */
 package app.morphe.patches.music.layout.appleartistlogo
 
@@ -25,21 +25,88 @@ internal object ActiveBrowseRouteFingerprint : Fingerprint(
     )
 )
 
+/** Getter for the active page browse ID. */
+internal object ActiveBrowseRouteGetterFingerprint : Fingerprint(
+    definingClass = "Lgbb;",
+    name = "b",
+    returnType = "Ljava/lang/String;",
+    parameters = emptyList()
+)
+
 /**
- * The artist immersive-header presenter binds the Lanxw model here.
+ * BrowseController async result callback copies the parsed response wrapper
+ * into BrowseModel.response (Lhbr.h).
  */
+internal object BrowseResponseBindFingerprint : Fingerprint(
+    definingClass = "Lgjc;",
+    name = "apply",
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf("Ljava/lang/Object;"),
+    filters = listOf(
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "Lhbr;",
+            name = "h",
+            type = "Ljava/lang/Object;"
+        )
+    )
+)
+
+/** Factory registered for the Lanxw artist header model. */
+internal object ArtistHeaderFactoryFingerprint : Fingerprint(
+    definingClass = "Ljbq;",
+    name = "a",
+    returnType = "Ladrd;",
+    parameters = listOf("Landroid/view/ViewGroup;")
+)
+
+/** Ljbq factory constructor. */
+internal object ArtistHeaderFactoryConstructorFingerprint : Fingerprint(
+    definingClass = "Ljbq;",
+    name = "<init>",
+    returnType = "V",
+    parameters = listOf("Ljava/lang/Object;", "Landroid/view/View;", "I")
+)
+
+/** Artist immersive-header presenter constructor. */
+internal object ArtistHeaderPresenterConstructorFingerprint : Fingerprint(
+    definingClass = "Ljcn;",
+    name = "<init>",
+    returnType = "V",
+    parameters = listOf(
+        "Landroid/content/Context;",
+        "Ladml;",
+        "Liyg;",
+        "Lgiq;",
+        "Ljhf;",
+        "Laimm;",
+        "Lils;",
+        "Liux;",
+        "Lbfj;",
+        "Landroid/view/View;"
+    )
+)
+
+/** Exact artist header binder: Ljcn.il(Ladrb;Ljava/lang/Object;)V. */
 internal object ArtistHeaderBindFingerprint : Fingerprint(
     definingClass = "Ljcn;",
     name = "il",
     returnType = "V",
     parameters = listOf("Ladrb;", "Ljava/lang/Object;")
 )
-/**
- * Getter for the active page browse ID. Trace reads independently of page-event dispatch.
- */
-internal object ActiveBrowseRouteGetterFingerprint : Fingerprint(
-    definingClass = "Lgbb;",
+
+/** Runtime alternate header binder. */
+internal object ArtistHeaderAlternateBindFingerprint : Fingerprint(
+    definingClass = "Ljcc;",
+    name = "il",
+    returnType = "V",
+    parameters = listOf("Ladrb;", "Ljava/lang/Object;")
+)
+
+/** Registers YTM header-model classes with their view factories. */
+internal object ArtistHeaderRegistrationFingerprint : Fingerprint(
+    definingClass = "Ljax;",
     name = "b",
-    returnType = "Ljava/lang/String;",
-    parameters = emptyList()
+    returnType = "V",
+    parameters = listOf("Ljava/lang/Class;")
 )
