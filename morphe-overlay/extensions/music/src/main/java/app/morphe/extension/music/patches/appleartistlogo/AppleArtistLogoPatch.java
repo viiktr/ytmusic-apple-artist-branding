@@ -296,7 +296,7 @@ public final class AppleArtistLogoPatch {
         }
         try {
             ViewGroup host = null;
-            TextView title = null;
+            TextView presenterTitle = null;
             String hostField = null;
             String titleField = null;
             int bestChildren = -1;
@@ -318,9 +318,9 @@ public final class AppleArtistLogoPatch {
                         } else if (value instanceof TextView) {
                             TextView candidate = (TextView) value;
                             CharSequence text = candidate.getText();
-                            if (text != null && text.toString().trim().length() > 0
+                            if (text != null && !text.toString().trim().isEmpty()
                                     && candidate.getTextSize() > bestTextSize) {
-                                title = candidate;
+                                presenterTitle = candidate;
                                 titleField = field.getName();
                                 bestTextSize = candidate.getTextSize();
                             }
@@ -331,19 +331,65 @@ public final class AppleArtistLogoPatch {
                 }
                 type = type.getSuperclass();
             }
-            if (host == null || title == null) {
+            if (host == null || presenterTitle == null) {
                 setDiagnosticStatus("Ljcc header unresolved: host=" + (host != null)
-                        + ", title=" + (title != null) + ", class=" + presenter.getClass().getName());
+                        + ", title=" + (presenterTitle != null) + ", class=" + presenter.getClass().getName());
                 return;
             }
-            setDiagnosticStatus("Ljcc header resolved: titleField=" + titleField
-                    + ", artist=" + title.getText() + ", hostField=" + hostField
-                    + ", children=" + host.getChildCount());
-            bindResolvedHeaderViews(presenter, host, title, "Ljcc");
+
+            // The presenter can retain a compact/collapsed copy of the artist name.
+            // Find the actual visible title in the selected header hierarchy instead
+            // of blindly overlaying that stale or off-screen TextView.
+            String artistName = presenterTitle.getText().toString().trim();
+            TextView visibleTitle = findVisibleArtistTitle(host, artistName);
+            if (visibleTitle != null) {
+                presenterTitle = visibleTitle;
+                titleField = titleField + " -> visible hierarchy";
+            }
+            setDiagnosticStatus("Ljcc header resolved: title=" + artistName
+                    + "; titleField=" + titleField
+                    + "; titleBounds=" + presenterTitle.getWidth() + "x" + presenterTitle.getHeight()
+                    + "; titleY=" + screenY(presenterTitle)
+                    + "; hostField=" + hostField + "; children=" + host.getChildCount());
+            bindResolvedHeaderViews(presenter, host, presenterTitle, "Ljcc");
         } catch (Throwable error) {
             setDiagnosticStatus("error: Ljcc header " + error.getClass().getSimpleName());
             Log.e(TAG, "alternate artist-header callback failed", error);
         }
+    }
+
+    private static TextView findVisibleArtistTitle(ViewGroup root, String artistName) {
+        if (root == null || artistName == null || artistName.trim().isEmpty()) return null;
+        return findVisibleArtistTitleInView(root, artistName.trim(), null);
+    }
+
+    private static TextView findVisibleArtistTitleInView(View view, String artistName, TextView best) {
+        if (view == null) return best;
+        if (view instanceof TextView) {
+            TextView candidate = (TextView) view;
+            CharSequence value = candidate.getText();
+            if (value != null && artistName.equals(value.toString().trim())
+                    && candidate.getVisibility() == View.VISIBLE
+                    && candidate.getAlpha() > 0f
+                    && candidate.getWidth() > 0 && candidate.getHeight() > 0
+                    && (best == null || candidate.getTextSize() > best.getTextSize())) {
+                best = candidate;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                best = findVisibleArtistTitleInView(group.getChildAt(i), artistName, best);
+            }
+        }
+        return best;
+    }
+
+    private static int screenY(View view) {
+        if (view == null) return -1;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        return location[1];
     }
 
     /** Retained diagnostic entry point for older test builds. */
