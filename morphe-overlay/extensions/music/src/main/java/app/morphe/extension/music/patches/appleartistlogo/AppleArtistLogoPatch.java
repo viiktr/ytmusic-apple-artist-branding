@@ -344,6 +344,7 @@ public final class AppleArtistLogoPatch {
     private static final String ARTIST_ID_KEY = "morphe_apple_artist_logos_progress_id";
     private static final String APPLE_KEY = "morphe_apple_artist_logos_progress_apple";
     private static final String DISPLAY_KEY = "morphe_apple_artist_logos_progress_display";
+    private static final String CATALOGUE_KEY = "morphe_apple_artist_logos_progress_catalogue";
     private static volatile String diagnosticStatus = "Waiting for an artist page.";
 
     /** Persist a small set of independent stages for the live Appearance status panel. */
@@ -717,7 +718,10 @@ public final class AppleArtistLogoPatch {
             } catch (Throwable error) {
                 Log.e(TAG, "artist catalogue extraction failed", error);
             }
-            Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
+            String extractionDiagnostics = ArtistCatalogueIntrospector.getLastDiagnostics();
+            Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size()
+                    + "; " + extractionDiagnostics);
+            setProgress(CATALOGUE_KEY, extractionDiagnostics);
             if (titles.isEmpty()) {
                 Log.w(TAG, "catalogue extraction produced no track-title candidates; BitChord verification will refuse an unverified name-only match");
             }
