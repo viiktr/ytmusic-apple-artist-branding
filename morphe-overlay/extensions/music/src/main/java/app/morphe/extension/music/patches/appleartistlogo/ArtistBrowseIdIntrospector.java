@@ -3,6 +3,7 @@ package app.morphe.extension.music.patches.appleartistlogo;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -10,48 +11,69 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Extracts an artist channel ID only from the canonical channel URL embedded
- * in a YouTube Music browse response. Artist shelves can contain many other
- * UC IDs, so arbitrary browseId strings are deliberately not accepted.
+ * Recovers an artist channel ID from the artist's own title/navigation subtree.
+ * Related-artist IDs elsewhere in the browse response are not accepted.
  */
 final class ArtistBrowseIdIntrospector {
     private static final Pattern CANONICAL_CHANNEL_URL = Pattern.compile(
             "(?i)(?:https?://)?(?:music\\.)?(?:www\\.)?youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})(?:[/?#]|$)");
+    private static final Pattern CHANNEL_ID = Pattern.compile("UC[A-Za-z0-9_-]{22}");
     private static final int MAX_NODES = 12000;
     private static final int MAX_DEPTH = 22;
 
     private ArtistBrowseIdIntrospector() { }
 
     static Result extract(Object response) {
-        if (response == null) return new Result(null, 0, 0);
-        State state = new State();
-        scan(response, 0, state);
-        String selected = state.candidates.size() == 1
-                ? state.candidates.iterator().next() : null;
-        return new Result(selected, state.candidates.size(), state.nodes);
+        return extract(response, null);
     }
 
-    private static void scan(Object value, int depth, State state) {
-        if (value == null || depth > MAX_DEPTH || state.nodes++ >= MAX_NODES) return;
+    static Result extract(Object response, String artistName) {
+        if (response == null) return new Result(null, 0, 0, 0);
+        State state = new State(artistName);
+        Node result = scan(response, 0, state);
+        Set<String> candidates = new LinkedHashSet<>(state.canonicalIds);
+        if (result != null) candidates.addAll(result.artistScopedIds);
+        String selected = candidates.size() == 1 ? candidates.iterator().next() : null;
+        return new Result(selected, candidates.size(), state.nodes, result == null ? 0 : result.artistScopedIds.size());
+    }
+
+    private static Node scan(Object value, int depth, State state) {
+        if (value == null || depth > MAX_DEPTH || state.nodes++ >= MAX_NODES) return Node.EMPTY;
         if (value instanceof CharSequence) {
-            Matcher matcher = CANONICAL_CHANNEL_URL.matcher(value.toString());
-            while (matcher.find()) state.candidates.add(matcher.group(1));
-            return;
+            String text = value.toString().trim();
+            boolean name = state.artistKey != null && text.equalsIgnoreCase(state.artistName);
+            Set<String> ids = new LinkedHashSet<>();
+            Matcher url = CANONICAL_CHANNEL_URL.matcher(text);
+            while (url.find()) {
+                ids.add(url.group(1));
+                state.canonicalIds.add(url.group(1));
+            }
+            if (CHANNEL_ID.matcher(text).matches()) ids.add(text);
+            return new Node(name, ids, Collections.<String>emptySet());
         }
         if (value instanceof Number || value instanceof Boolean
-                || value instanceof Character || value instanceof Enum<?>) return;
-        if (state.visited.put(value, Boolean.TRUE) != null) return;
+                || value instanceof Character || value instanceof Enum<?>) return Node.EMPTY;
+        if (state.visited.put(value, Boolean.TRUE) != null) return Node.EMPTY;
 
+        Set<String> ids = new LinkedHashSet<>();
+        Set<String> scoped = new LinkedHashSet<>();
+        boolean hasName = false;
         if (value instanceof Iterable<?>) {
             for (Object child : (Iterable<?>) value) {
-                scan(child, depth + 1, state);
-                if (state.candidates.size() > 8) return;
+                Node node = scan(child, depth + 1, state);
+                hasName |= node.hasArtistName;
+                ids.addAll(node.channelIds);
+                scoped.addAll(node.artistScopedIds);
+                if (state.nodes >= MAX_NODES) break;
             }
         } else if (value.getClass().isArray()) {
             int length = Math.min(Array.getLength(value), 4096);
             for (int i = 0; i < length; i++) {
-                scan(Array.get(value, i), depth + 1, state);
-                if (state.candidates.size() > 8) return;
+                Node node = scan(Array.get(value, i), depth + 1, state);
+                hasName |= node.hasArtistName;
+                ids.addAll(node.channelIds);
+                scoped.addAll(node.artistScopedIds);
+                if (state.nodes >= MAX_NODES) break;
             }
         } else if (isGeneratedMessage(value.getClass())) {
             for (Class<?> type = value.getClass(); type != null && isGeneratedLayer(type);
@@ -61,14 +83,23 @@ final class ArtistBrowseIdIntrospector {
                     try {
                         field.setAccessible(true);
                         Object child = field.get(value);
-                        if (child != null) scan(child, depth + 1, state);
+                        if (child == null) continue;
+                        Node node = scan(child, depth + 1, state);
+                        hasName |= node.hasArtistName;
+                        ids.addAll(node.channelIds);
+                        scoped.addAll(node.artistScopedIds);
                     } catch (Throwable ignored) {
-                        // A hidden protobuf field is not evidence of an artist identity.
+                        // An inaccessible field is not identity evidence.
                     }
-                    if (state.candidates.size() > 8 || state.nodes >= MAX_NODES) return;
+                    if (state.nodes >= MAX_NODES) break;
                 }
+                if (state.nodes >= MAX_NODES) break;
             }
         }
+        // A browse ID is accepted only when it shares the smallest available
+        // protobuf subtree with the exact visible artist name.
+        if (hasName && ids.size() == 1) scoped.add(ids.iterator().next());
+        return new Node(hasName, ids, scoped);
     }
 
     private static boolean isGeneratedMessage(Class<?> type) {
@@ -91,17 +122,37 @@ final class ArtistBrowseIdIntrospector {
         final String browseId;
         final int canonicalUrlCount;
         final int nodesScanned;
+        final int artistScopedCount;
 
-        Result(String id, int count, int nodes) {
+        Result(String id, int count, int nodes, int scopedCount) {
             browseId = id;
             canonicalUrlCount = count;
             nodesScanned = nodes;
+            artistScopedCount = scopedCount;
+        }
+    }
+
+    private static final class Node {
+        static final Node EMPTY = new Node(false, Collections.<String>emptySet(), Collections.<String>emptySet());
+        final boolean hasArtistName;
+        final Set<String> channelIds;
+        final Set<String> artistScopedIds;
+        Node(boolean name, Set<String> ids, Set<String> scoped) {
+            hasArtistName = name;
+            channelIds = ids;
+            artistScopedIds = scoped;
         }
     }
 
     private static final class State {
+        final String artistName;
+        final String artistKey;
         int nodes;
         final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
-        final Set<String> candidates = new LinkedHashSet<>();
+        final Set<String> canonicalIds = new LinkedHashSet<>();
+        State(String name) {
+            artistName = name == null ? "" : name.trim();
+            artistKey = artistName.isEmpty() ? null : artistName.toLowerCase(java.util.Locale.ROOT);
+        }
     }
 }
