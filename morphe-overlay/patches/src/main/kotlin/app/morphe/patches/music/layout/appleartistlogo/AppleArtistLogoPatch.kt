@@ -11,6 +11,9 @@ import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
@@ -150,6 +153,39 @@ val appleArtistLogoPatch = patch(
                     index,
                     "invoke-static/range { p0 .. p0 }, " +
                         "$EXTENSION_CLASS->safeTraceArtistFactoryReturned(Ljava/lang/Object;)V"
+                )
+            }
+        }
+
+        // Trace the actual model-to-factory registrations in Ljax.b(Class).
+        // In the target APK, Ladrk.d(Class, Ladrh) receives the model class in
+        // register D and its Ljbq factory in register E. This confirms whether
+        // Lanxw is really paired with the cid=5 instance at runtime.
+        ArtistHeaderRegistrationFingerprint.method.apply {
+            val registrationIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                    if (instruction.opcode == Opcode.INVOKE_INTERFACE
+                        && reference?.definingClass == "Ladrk;"
+                        && reference.name == "d"
+                        && reference.returnType == "V"
+                        && reference.parameterTypes == listOf("Ljava/lang/Class;", "Ladrh;")
+                    ) index else null
+                }
+                .sortedDescending()
+
+            check(registrationIndices.isNotEmpty()) {
+                "Artist header registration method has no Ladrk.d(Class, Ladrh) call"
+            }
+
+            registrationIndices.forEach { index ->
+                val invoke = getInstruction(index) as FiveRegisterInstruction
+                val modelClassRegister = invoke.registerD
+                val factoryRegister = invoke.registerE
+                addInstruction(
+                    index,
+                    "invoke-static { v$modelClassRegister, v$factoryRegister }, " +
+                        "$EXTENSION_CLASS->safeTraceFactoryRegistration(Ljava/lang/Class;Ljava/lang/Object;)V"
                 )
             }
         }
