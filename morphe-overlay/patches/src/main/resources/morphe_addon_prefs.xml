@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<morphe-add-on-preferences xmlns:android="http://schemas.android.com/apk/res/android">
+    <screen key="morphe_appearance_screen">
+        <SwitchPreference
+            android:key="morphe_apple_artist_logos_enabled"
+            android:defaultValue="true"
+            android:title="Apple Music artist logos"
+            android:summary="Replace artist names with Apple Music wordmarks." />
+        <EditTextPreference
+            android:key="morphe_apple_artist_logo_status"
+            android:defaultValue="waiting"
+            android:title="Artist logo diagnostic"
+            android:summary="Current stage: %s"
+            android:enabled="false"
+            android:selectable="false" />
+    </screen>
+</morphe-add-on-preferences>
