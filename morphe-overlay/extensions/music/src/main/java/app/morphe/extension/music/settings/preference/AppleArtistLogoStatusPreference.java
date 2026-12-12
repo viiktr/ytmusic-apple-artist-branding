@@ -1,12 +1,16 @@
 /*
  * Read-only live progress panel for Apple artist logo diagnostics.
+ * Tap the row to copy the complete current diagnostic report.
  */
 package app.morphe.extension.music.settings.preference;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.preference.Preference;
 import android.util.AttributeSet;
+import android.widget.Toast;
 
 import app.morphe.extension.shared.settings.Setting;
 
@@ -44,10 +48,14 @@ public final class AppleArtistLogoStatusPreference extends Preference {
     }
 
     private void initialize() {
-        setSelectable(false);
+        setSelectable(true);
         setPersistent(false);
         updateSummary(Setting.preferences.preferences);
         Setting.preferences.preferences.registerOnSharedPreferenceChangeListener(listener);
+        setOnPreferenceClickListener(preference -> {
+            copyCurrentReport();
+            return true;
+        });
     }
 
     private static String value(SharedPreferences preferences, String key, String fallback) {
@@ -55,9 +63,9 @@ public final class AppleArtistLogoStatusPreference extends Preference {
         return result == null || result.trim().isEmpty() ? fallback : result;
     }
 
-    private void updateSummary(SharedPreferences preferences) {
+    private static String buildReport(SharedPreferences preferences) {
         boolean enabled = preferences.getBoolean(ENABLED_KEY, true);
-        String summary =
+        return "Apple Music artist logos diagnostics\n" +
                 "Feature: " + (enabled ? "Enabled" : "Disabled") + "\n" +
                 "Current artist: " + value(preferences, ARTIST_KEY, "Waiting for an artist page") + "\n" +
                 "Artist ID: " + value(preferences, ARTIST_ID_KEY, "Not detected") + "\n" +
@@ -65,7 +73,27 @@ public final class AppleArtistLogoStatusPreference extends Preference {
                 "Logo display: " + value(preferences, DISPLAY_KEY, "Waiting") + "\n" +
                 "Catalogue extraction: " + value(preferences, CATALOGUE_KEY, "Not scanned") + "\n" +
                 "Last diagnostic: " + value(preferences, STATUS_KEY, "Waiting for an artist page.");
-        setSummary(summary);
+    }
+
+    private void updateSummary(SharedPreferences preferences) {
+        setSummary(buildReport(preferences) + "\n\nTap here to copy diagnostics");
+    }
+
+    private void copyCurrentReport() {
+        try {
+            ClipboardManager clipboard = (ClipboardManager) getContext()
+                    .getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) {
+                Toast.makeText(getContext(), "Clipboard unavailable", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            clipboard.setPrimaryClip(ClipData.newPlainText(
+                    "Apple Artist Logos diagnostics",
+                    buildReport(Setting.preferences.preferences)));
+            Toast.makeText(getContext(), "Diagnostics copied", Toast.LENGTH_SHORT).show();
+        } catch (Throwable error) {
+            Toast.makeText(getContext(), "Could not copy diagnostics", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override
