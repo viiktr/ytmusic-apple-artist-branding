@@ -855,7 +855,8 @@ public final class AppleArtistLogoPatch {
                         && currentLogo.getVisibility() == View.VISIBLE
                         && currentLogo.getWidth() > 0 && currentLogo.getHeight() > 0
                         && currentHost != null && currentHost.isAttachedToWindow()
-                        && currentLogoTitle != null && currentParent == currentLogoTitle.getParent()
+                        && currentLogoTitle != null && currentParent != null
+                        && currentParent == currentLogoTitle.getParent()
                         && currentParent.isAttachedToWindow();
             } else {
                 existingHeader = null;
