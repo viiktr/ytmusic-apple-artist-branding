@@ -4,8 +4,10 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -40,11 +42,31 @@ final class ArtistResponseSchemaTracer {
     }
 
     static String trace(Object root) {
+        return trace(root, "root(" + (root == null ? "null" : root.getClass().getSimpleName()) + ")", MAX_PATHS, MAX_CHARS);
+    }
+
+    static String traceSections(List<Object> sections) {
+        if (sections == null || sections.isEmpty()) return "sections: none located";
+        return trace(new ArrayList<Object>(sections), "sections", 260, 16000);
+    }
+
+    static List<String> chunks(String text, int max) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (String line : text.split("\\n")) {
+            if (cur.length() + line.length() + 1 > max && cur.length() > 0) { out.add(cur.toString()); cur.setLength(0); }
+            cur.append(line).append('\n');
+        }
+        if (cur.length() > 0) out.add(cur.toString());
+        return out;
+    }
+
+    private static String trace(Object root, String rootPath, int maxPaths, int maxChars) {
         if (root == null) return "schema: null root";
         Map<String, Stat> stats = new LinkedHashMap<>();
         IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
         ArrayDeque<Item> queue = new ArrayDeque<>();
-        queue.add(new Item(root, "root(" + root.getClass().getSimpleName() + ")", 0));
+        queue.add(new Item(root, rootPath, 0));
         int nodes = 0;
         while (!queue.isEmpty() && nodes < MAX_NODES) {
             Item item = queue.poll();
@@ -58,20 +80,24 @@ final class ArtistResponseSchemaTracer {
             if (v instanceof Map<?, ?>) {
                 Map<?, ?> m = (Map<?, ?>) v;
                 size(stats, item.path + "{map}", "map", m.size());
-                for (Object e : m.values()) queue.add(new Item(e, item.path + "{map}.v", item.depth + 1));
+                for (Map.Entry<?, ?> e : m.entrySet()) {
+                    keyShape(stats, item.path + "{map}.key", e.getKey());
+                    queue.add(new Item(e.getValue(), elemPath(item.path + "{map}.v", e.getValue()), item.depth + 1));
+                }
             } else if (v instanceof Iterable<?>) {
                 int n = 0; String p = item.path + "[]";
-                for (Object e : (Iterable<?>) v) { n++; if (n <= 400) queue.add(new Item(e, p, item.depth + 1)); }
+                for (Object e : (Iterable<?>) v) { n++; if (n <= 400) queue.add(new Item(e, elemPath(p, e), item.depth + 1)); }
                 size(stats, p, "list", n);
             } else if (v.getClass().isArray()) {
                 int n = Array.getLength(v); String p = item.path + "[]";
                 size(stats, p, "array", n);
-                for (int i = 0; i < Math.min(n, 400); i++) queue.add(new Item(Array.get(v, i), p, item.depth + 1));
+                for (int i = 0; i < Math.min(n, 400); i++) { Object e = Array.get(v, i); queue.add(new Item(e, elemPath(p, e), item.depth + 1)); }
             } else if (!isFramework(v.getClass())) {
                 for (Class<?> t = v.getClass(); t != null && t != Object.class; t = t.getSuperclass()) {
                     if (isFramework(t)) continue;
                     for (Field f : t.getDeclaredFields()) {
                         if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || f.isSynthetic()) continue;
+                        if (f.getName().equals("unknownFields") || f.getName().startsWith("memoized")) continue;
                         try {
                             f.setAccessible(true);
                             Object c = f.get(v);
@@ -88,7 +114,7 @@ final class ArtistResponseSchemaTracer {
                 .append(queue.isEmpty() ? "" : " (budget hit)").append(" paths=").append(stats.size()).append('\n');
         int shown = 0;
         for (Map.Entry<String, Stat> e : stats.entrySet()) {
-            if (shown++ >= MAX_PATHS || out.length() >= MAX_CHARS) { out.append("…truncated\n"); break; }
+            if (shown++ >= maxPaths || out.length() >= maxChars) { out.append("…truncated\n"); break; }
             Stat s = e.getValue();
             out.append(e.getKey()).append(" | ").append(s.kind).append(" n=").append(s.count);
             if (s.maxSize >= 0) out.append(" size=").append(s.minSize).append('-').append(s.maxSize);
@@ -97,6 +123,33 @@ final class ArtistResponseSchemaTracer {
             out.append('\n');
         }
         return out.toString();
+    }
+
+    private static String elemPath(String base, Object e) {
+        if (e == null || e instanceof CharSequence || e instanceof Number || e instanceof Boolean
+                || e instanceof Iterable<?> || e instanceof Map<?, ?> || e.getClass().isArray()
+                || isByteString(e.getClass()) || isFramework(e.getClass())) return base;
+        return base + "<" + e.getClass().getSimpleName() + ">";
+    }
+
+    private static void keyShape(Map<String, Stat> stats, String path, Object key) {
+        Stat s = stats.computeIfAbsent(path, k -> new Stat());
+        s.kind = "key"; s.count++;
+        if (key == null) { s.shapes.merge("null", 1, Integer::sum); return; }
+        StringBuilder d = new StringBuilder(key.getClass().getSimpleName());
+        if (key instanceof Number) d.append('=').append(key);
+        else if (!(key instanceof CharSequence) && !isFramework(key.getClass())) {
+            int shown = 0;
+            for (Class<?> t = key.getClass(); t != null && t != Object.class && shown < 4; t = t.getSuperclass()) {
+                if (isFramework(t)) continue;
+                for (Field f : t.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType() != int.class || shown >= 4) continue;
+                    try { f.setAccessible(true); d.append('#').append(f.getName()).append('=').append(f.getInt(key)); shown++; }
+                    catch (Throwable ignored) { /* skip */ }
+                }
+            }
+        } else if (key instanceof CharSequence) d.append(":str");
+        s.shapes.merge(d.toString(), 1, Integer::sum);
     }
 
     private static String simple(Object c) {
