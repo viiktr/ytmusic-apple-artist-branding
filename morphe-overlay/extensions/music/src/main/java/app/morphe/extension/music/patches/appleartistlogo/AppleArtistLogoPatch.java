@@ -718,6 +718,15 @@ public final class AppleArtistLogoPatch {
             } catch (Throwable error) {
                 Log.e(TAG, "artist catalogue extraction failed", error);
             }
+            // Content-free structural trace: class/field names, collection sizes and coarse string shapes only.
+            try {
+                String schema = ArtistResponseSchemaTracer.trace(capturedResponse);
+                for (int i = 0; i < schema.length(); i += 3000) {
+                    Log.i(TAG, "SCHEMA " + schema.substring(i, Math.min(schema.length(), i + 3000)));
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "schema trace failed", error);
+            }
             String extractionDiagnostics = ArtistCatalogueIntrospector.getLastDiagnostics();
             Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size()
                     + "; " + extractionDiagnostics);
