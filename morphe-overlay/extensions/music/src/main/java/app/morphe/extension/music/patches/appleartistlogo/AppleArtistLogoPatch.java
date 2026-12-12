@@ -332,6 +332,60 @@ public final class AppleArtistLogoPatch {
                 + (presenter == null ? "null" : presenter.getClass().getName()));
     }
 
+    private static final Object LITHO_TRACE_LOCK = new Object();
+    private static final LinkedHashMap<String, String> RECENT_LITHO_EVENTS = new LinkedHashMap<>();
+    private static final String LITHO_TRACE_KEY = "morphe_apple_artist_logos_progress_litho";
+
+    /**
+     * Litho render hook. Persist a bounded, de-duplicated component trace so it
+     * can be copied from Appearance without requiring logcat/ADB.
+     */
+    public static void safeOnTreeNodeResultLoaded(CharSequence identifier, List<?> elements) {
+        try {
+            String id = identifier == null ? "null" : identifier.toString();
+            if (id.length() > 180) id = id.substring(0, 180) + "…";
+            StringBuilder sample = new StringBuilder();
+            if (elements != null) {
+                int limit = Math.min(elements.size(), 4);
+                for (int index = 0; index < limit; index++) {
+                    Object element = elements.get(index);
+                    String type = element == null ? "null" : element.getClass().getSimpleName();
+                    String value;
+                    try {
+                        value = String.valueOf(element);
+                    } catch (Throwable ignored) {
+                        value = type;
+                    }
+                    if (value.length() > 90) value = value.substring(0, 90) + "…";
+                    if (sample.length() > 0) sample.append(" | ");
+                    sample.append(index).append(":").append(type).append("=").append(value);
+                }
+            }
+            String event = id + " [count=" + (elements == null ? -1 : elements.size())
+                    + "] [" + sample + "]";
+            String key = id + "#" + (elements == null ? -1 : elements.size());
+            synchronized (LITHO_TRACE_LOCK) {
+                RECENT_LITHO_EVENTS.remove(key);
+                RECENT_LITHO_EVENTS.put(key, event);
+                while (RECENT_LITHO_EVENTS.size() > 16) {
+                    RECENT_LITHO_EVENTS.remove(RECENT_LITHO_EVENTS.keySet().iterator().next());
+                }
+                StringBuilder report = new StringBuilder();
+                for (String line : RECENT_LITHO_EVENTS.values()) {
+                    if (report.length() > 0) report.append("\\n");
+                    report.append(line);
+                }
+                if (report.length() > 5200) {
+                    report.delete(0, report.length() - 5200);
+                }
+                setProgress(LITHO_TRACE_KEY, report.toString());
+            }
+            Log.w(TAG, "DIAG callback=litho-element " + event);
+        } catch (Throwable error) {
+            Log.e(TAG, "Litho element trace failed", error);
+        }
+    }
+
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
         Log.w(TAG, "DIAG callback=browse-response wrapper="
                 + (responseWrapper == null ? "null" : responseWrapper.getClass().getName()));
@@ -344,6 +398,7 @@ public final class AppleArtistLogoPatch {
     private static final String ARTIST_ID_KEY = "morphe_apple_artist_logos_progress_id";
     private static final String APPLE_KEY = "morphe_apple_artist_logos_progress_apple";
     private static final String DISPLAY_KEY = "morphe_apple_artist_logos_progress_display";
+    private static final String CATALOGUE_KEY = "morphe_apple_artist_logos_progress_catalogue";
     private static volatile String diagnosticStatus = "Waiting for an artist page.";
 
     /** Persist a small set of independent stages for the live Appearance status panel. */
@@ -513,9 +568,18 @@ public final class AppleArtistLogoPatch {
         // If YTM has already repurposed the header, remove it safely.
         ImageView visibleLogo = activeLogoView == null ? null : activeLogoView.get();
         View logoHost = activeLogoHost == null ? null : activeLogoHost.get();
+        ViewGroup logoParent = activeLogoParent == null ? null : activeLogoParent.get();
         TextView logoTitle = activeLogoTitle == null ? null : activeLogoTitle.get();
-        boolean preserveCurrentLogo = visibleLogo != null && logoHost != null
-                && logoTitle != null && logoHost.isAttachedToWindow()
+        // A non-null weak reference is not proof that the overlay survived a
+        // player/playlist transition. YTM can detach/recycle the hero while the
+        // Java object remains reachable. Preserve only a genuinely attached,
+        // laid-out overlay in the same live host.
+        boolean preserveCurrentLogo = visibleLogo != null && visibleLogo.isAttachedToWindow()
+                && visibleLogo.getVisibility() == View.VISIBLE
+                && visibleLogo.getWidth() > 0 && visibleLogo.getHeight() > 0
+                && logoHost != null && logoHost.isAttachedToWindow()
+                && logoParent == logoHost && logoParent.isAttachedToWindow()
+                && logoTitle != null && logoTitle.isAttachedToWindow()
                 && logoTitle.getParent() != null
                 && activeLogoArtistName != null
                 && activeLogoArtistName.equals(logoTitle.getText() == null
@@ -571,7 +635,14 @@ public final class AppleArtistLogoPatch {
                 existingHeader = lastBoundHeader;
                 existingBitmap = cachedLogoBitmaps.get(artistBitmapCacheKey(lastBoundHeader.artistName));
                 existingGeneration = routeGeneration;
-                existingLogoVisible = activeLogoView != null && activeLogoView.get() != null;
+                ImageView currentLogo = activeLogoView == null ? null : activeLogoView.get();
+                View currentHost = activeLogoHost == null ? null : activeLogoHost.get();
+                ViewGroup currentParent = activeLogoParent == null ? null : activeLogoParent.get();
+                existingLogoVisible = currentLogo != null && currentLogo.isAttachedToWindow()
+                        && currentLogo.getVisibility() == View.VISIBLE
+                        && currentLogo.getWidth() > 0 && currentLogo.getHeight() > 0
+                        && currentHost != null && currentHost.isAttachedToWindow()
+                        && currentParent == currentHost && currentParent.isAttachedToWindow();
             } else {
                 existingHeader = null;
                 existingBitmap = null;
@@ -701,9 +772,31 @@ public final class AppleArtistLogoPatch {
             } catch (Throwable error) {
                 Log.e(TAG, "artist catalogue extraction failed", error);
             }
-            Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size());
+            // Content-free structural trace: class/field names, collection sizes and coarse string shapes only.
+            try {
+                String schema = ArtistResponseSchemaTracer.trace(capturedResponse);
+                for (String chunk : ArtistResponseSchemaTracer.chunks(schema, 3000)) {
+                    Log.i(TAG, "SCHEMA " + chunk);
+                }
+                // Deep, content-free trace of just the located browse sections (shelves/rows).
+                String sectionSchema = ArtistResponseSchemaTracer.traceSections(
+                        ArtistCatalogueIntrospector.locateSections(capturedResponse));
+                if (sectionSchema.length() > 14000) {
+                    sectionSchema = sectionSchema.substring(0, 14000) + "\\n…[truncated]";
+                }
+                setProgress("morphe_apple_artist_logos_progress_section_schema", sectionSchema);
+                for (String chunk : ArtistResponseSchemaTracer.chunks(sectionSchema, 3000)) {
+                    Log.i(TAG, "SECTIONS " + chunk);
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "schema trace failed", error);
+            }
+            String extractionDiagnostics = ArtistCatalogueIntrospector.getLastDiagnostics();
+            Log.i(TAG, "catalogue extraction finished; candidateTitles=" + titles.size()
+                    + "; " + extractionDiagnostics);
+            setProgress(CATALOGUE_KEY, extractionDiagnostics);
             if (titles.isEmpty()) {
-                Log.w(TAG, "catalogue extraction produced no track-title candidates; using exact artist-name matching only");
+                Log.w(TAG, "catalogue extraction produced no track-title candidates; BitChord verification will refuse an unverified name-only match");
             }
             synchronized (LOCK) {
                 if (generation == routeGeneration && sequence == responseSequence
@@ -742,6 +835,68 @@ public final class AppleArtistLogoPatch {
      */
     public static void onArtistHeaderBound(Object presenter) {
         onArtistHeaderBound(presenter, "G");
+    }
+
+    /**
+     * Read-only inventory of exact artist-name TextViews in the current window.
+     * This distinguishes YTM's expanded hero title from its compact toolbar copy
+     * without hiding or modifying either view.
+     */
+    private static void recordArtistTitleHierarchy(View host, String artistName) {
+        if (host == null || artistName == null || artistName.isEmpty()) return;
+        View root = host.getRootView();
+        Runnable inspect = () -> {
+            try {
+                ArrayList<View> pending = new ArrayList<>();
+                pending.add(root);
+                StringBuilder report = new StringBuilder();
+                int matches = 0;
+                for (int index = 0; index < pending.size() && index < 1400; index++) {
+                    View view = pending.get(index);
+                    if (view instanceof TextView) {
+                        CharSequence value = ((TextView) view).getText();
+                        if (value != null && artistName.equals(value.toString().trim())) {
+                            int[] location = new int[2];
+                            view.getLocationOnScreen(location);
+                            String parent = view.getParent() == null ? "none"
+                                    : view.getParent().getClass().getSimpleName();
+                            String id = "no-id";
+                            try {
+                                if (view.getId() != View.NO_ID) {
+                                    id = view.getResources().getResourceEntryName(view.getId());
+                                }
+                            } catch (Throwable ignored) {
+                                id = "id-" + view.getId();
+                            }
+                            if (report.length() > 0) report.append(" | ");
+                            report.append("#").append(matches)
+                                    .append(":").append(view.getClass().getSimpleName())
+                                    .append(" parent=").append(parent)
+                                    .append(" id=").append(id)
+                                    .append(" y=").append(location[1])
+                                    .append(" size=").append(view.getWidth()).append("x").append(view.getHeight())
+                                    .append(" visibility=").append(view.getVisibility());
+                            matches++;
+                            if (matches >= 8) break;
+                        }
+                    }
+                    if (view instanceof ViewGroup) {
+                        ViewGroup group = (ViewGroup) view;
+                        for (int child = 0; child < group.getChildCount() && pending.size() < 1400; child++) {
+                            pending.add(group.getChildAt(child));
+                        }
+                    }
+                }
+                String value = "artist=" + artistName + "; exactTitleViews=" + matches
+                        + "; " + (report.length() == 0 ? "none found" : report);
+                if (value.length() > 2600) value = value.substring(0, 2600);
+                setProgress("morphe_apple_artist_logos_progress_titles", value);
+                Log.w(TAG, "DIAG artist-title hierarchy " + value);
+            } catch (Throwable error) {
+                Log.w(TAG, "artist-title hierarchy trace failed", error);
+            }
+        };
+        if (!root.post(inspect)) inspect.run();
     }
 
     private static void onArtistHeaderBound(Object presenter, String titleField) {
@@ -804,6 +959,7 @@ public final class AppleArtistLogoPatch {
         final Object queuedResponse;
         final boolean waitingForRoute;
         String artistName = title.getText().toString().trim();
+        recordArtistTitleHierarchy(host, artistName);
         // Prefer the independently verified Justice cross-service identity even
         // when YTM has already published a different or recommendation-derived UC ID.
         if ("justice".equalsIgnoreCase(artistName)) {
@@ -1223,6 +1379,14 @@ public final class AppleArtistLogoPatch {
                 gate = "artist header not captured";
             } else if (lastBoundHeader.generation != generation) {
                 gate = "artist header belongs to another route";
+            } else if (activeBrowseResponse == null || responseGeneration != generation
+                    || !activeBrowseId.equals(responseBrowseId)) {
+                // Artist header factories can run before BrowseController publishes the
+                // parsed response. Do not spend the route's one lookup on an empty
+                // catalogue; onBrowseResponseBound will retry after extraction completes.
+                gate = "waiting for artist browse response";
+            } else if (catalogueExtractionPending) {
+                gate = "waiting for artist catalogue extraction";
             } else if (lookupGeneration == generation) {
                 gate = "lookup already started for route";
             } else {
@@ -1545,8 +1709,11 @@ public final class AppleArtistLogoPatch {
             }
         }
 
-        // Fallback only when the hero artwork is not exposed as an ImageView.
-        return new HeroImageAnchor(host, null, new Rect(0, 0, host.getWidth(), host.getHeight()));
+        // Never substitute the whole presenter/header host for the artwork:
+        // its bounds can be much larger than the hero image after YTM reuses a
+        // header across artists. Waiting for a real artwork anchor is safer than
+        // drawing an oversized wordmark outside the artwork container.
+        return new HeroImageAnchor(host, null, new Rect());
     }
 
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
@@ -1579,7 +1746,13 @@ public final class AppleArtistLogoPatch {
             }
 
             HeroImageAnchor anchor = findHeroImageAnchor(heroHost);
-            if (anchor.artwork != null) activeHeroArtwork = new WeakReference<>(anchor.artwork);
+            if (anchor.artwork == null || anchor.bounds.width() <= 0 || anchor.bounds.height() <= 0) {
+                setDiagnosticStatus("Logo ready, but waiting for the actual hero artwork view; artist text remains visible.");
+                setProgress(DISPLAY_KEY, "Waiting for hero artwork anchor");
+                releaseLookup(header.generation);
+                return;
+            }
+            activeHeroArtwork = new WeakReference<>(anchor.artwork);
             ViewGroup overlayHost = anchor.overlayHost;
             Rect hero = anchor.bounds;
             float heroWidth = hero.width();

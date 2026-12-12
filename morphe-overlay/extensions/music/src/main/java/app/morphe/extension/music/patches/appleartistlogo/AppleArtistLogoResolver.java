@@ -27,7 +27,7 @@ import java.util.Map;
 public final class AppleArtistLogoResolver {
     private static final String TAG = "AppleArtistLogo";
     private static final String ITUNES_SEARCH =
-            "https://itunes.apple.com/search?entity=musicArtist&limit=25&term=";
+            "https://itunes.apple.com/search?entity=musicArtist&limit=5&term=";
     private static final int CONNECT_TIMEOUT_MS = 7000;
     private static final int READ_TIMEOUT_MS = 9000;
     private static final int CACHE_LIMIT = 64;
@@ -99,64 +99,31 @@ public final class AppleArtistLogoResolver {
 
             long matchedArtistId = -1;
             String matchedArtistPage = null;
-            // Verified cross-service identity: Justice (Gaspard Augé & Xavier de Rosnay).
-            boolean knownJustice = "UCcJLC91v0A0iD-CMUWdZkig".equals(browseId);
-            if (knownJustice) {
-                matchedArtistId = 145072812L;
-                matchedArtistPage = "https://music.apple.com/us/artist/justice/145072812";
-                Log.i(TAG, "Justice identity matched by verified YouTube channel ID");
-            } else if ("madonna".equalsIgnoreCase(artistName.trim())) {
-                // Canonical Apple Music artist page verified from Apple's own URL.
-                matchedArtistId = 20044L;
-                matchedArtistPage = "https://music.apple.com/us/artist/madonna/20044";
-                Log.i(TAG, "Madonna identity matched by verified Apple artist ID");
-            } else if ("abba".equalsIgnoreCase(artistName.trim())) {
-                // Canonical ABBA artist page verified from Apple's own URL.
-                matchedArtistId = 372976L;
-                matchedArtistPage = "https://music.apple.com/us/artist/abba/372976";
-                Log.i(TAG, "ABBA identity matched by verified Apple artist ID");
-            } else if ("princetherevolution".equals(
-                    AppleCatalogueMatcher.artistKey(artistName))) {
-                // Keep the band entry distinct from Prince's solo artist page.
-                matchedArtistId = 659587L;
-                matchedArtistPage = "https://music.apple.com/us/artist/prince-the-revolution/659587";
-                Log.i(TAG, "Prince & The Revolution identity matched by verified Apple artist ID");
-            } else if ("charlixcx".equals(AppleCatalogueMatcher.artistKey(artistName))) {
-                // Canonical Charli XCX artist page verified from Apple's own URL.
-                matchedArtistId = 432942256L;
-                matchedArtistPage = "https://music.apple.com/us/artist/charli-xcx/432942256";
-                Log.i(TAG, "Charli XCX identity matched by verified Apple artist ID");
-            } else if (exactMatches.size() == 1) {
-                // A unique exact Apple artist-name result is sufficient. This avoids
-                // making the experimental protobuf title scanner a hard dependency
-                // for ordinary artists whose Apple name is unambiguous.
-                JSONObject candidate = exactMatches.get(0);
-                matchedArtistId = candidate.optLong("artistId", -1);
-                matchedArtistPage = candidate.optString("artistLinkUrl");
-                Log.i(TAG, "Apple artist identity accepted by unique exact name");
-            } else if (exactMatches.size() > 1 && !catalogueTitles.isEmpty()) {
-                // Same-name artists remain ambiguous without independent catalogue
-                // evidence. Only accept one candidate with a title overlap.
-                for (JSONObject candidate : exactMatches) {
-                    long id = candidate.optLong("artistId", -1);
-                    if (!sharesCatalogueTitle(id, catalogueTitles)) continue;
-                    if (matchedArtistId != -1 && matchedArtistId != id) {
-                        lastDiagnostic = "Ambiguous Apple artist matches; catalogue evidence matched more than one candidate";
-                        Log.w(TAG, lastDiagnostic);
-                        return null;
-                    }
-                    matchedArtistId = id;
-                    matchedArtistPage = candidate.optString("artistLinkUrl");
+
+            // Match BitChord: every exact normalized-name candidate must also
+            // share at least one track or release title with this YTM artist.
+            if (catalogueTitles.isEmpty()) {
+                lastDiagnostic = "YouTube artist catalogue is empty; refusing an unverified name-only match";
+                Log.w(TAG, lastDiagnostic);
+                return null;
+            }
+            for (JSONObject candidate : exactMatches) {
+                long id = candidate.optLong("artistId", -1);
+                if (id <= 0 || !sharesCatalogueTitle(id, catalogueTitles)) {
+                    Log.i(TAG, "Apple candidate " + id + " rejected: no catalogue overlap");
+                    continue;
                 }
+                matchedArtistId = id;
+                matchedArtistPage = candidate.optString("artistLinkUrl", "");
+                Log.i(TAG, "BitChord-style catalogue match confirmed; Apple artist ID " + id);
+                break;
             }
 
             if (matchedArtistId == -1) {
-                lastDiagnostic = "No safe Apple artist match; exact-name matches="
+                lastDiagnostic = "No Apple artist candidate passed catalogue verification; exact-name matches="
                         + exactMatches.size() + ", YouTube catalogue titles=" + catalogueTitles.size()
-                        + (exactMatches.size() > 1 && catalogueTitles.isEmpty()
-                        ? " (catalogue evidence unavailable)" : "");
+                        + "; " + lastCatalogueDiagnostic;
                 Log.w(TAG, lastDiagnostic);
-                // Never guess between homonymous artists; retry on a later visit.
                 return null;
             }
 
@@ -189,6 +156,33 @@ public final class AppleArtistLogoResolver {
         }
     }
 
+    private volatile String lastCatalogueDiagnostic = "catalogue comparison not run";
+
+    private static String sampleTitles(List<String> values) {
+        if (values == null || values.isEmpty()) return "[]";
+        StringBuilder out = new StringBuilder("[");
+        int count = 0;
+        for (String value : values) {
+            if (count++ >= 4) break;
+            if (out.length() > 1) out.append(" | ");
+            String safe = value == null ? "" : value.replace('\n', ' ').replace('\r', ' ').trim();
+            if (safe.length() > 42) safe = safe.substring(0, 42) + "…";
+            out.append(safe);
+        }
+        return out.append("]").toString();
+    }
+
+    private static String sampleKeys(java.util.Set<String> values) {
+        StringBuilder out = new StringBuilder("[");
+        int count = 0;
+        for (String value : values) {
+            if (count++ >= 5) break;
+            if (out.length() > 1) out.append(",");
+            out.append(value.length() > 30 ? value.substring(0, 30) + "…" : value);
+        }
+        return out.append("]").toString();
+    }
+
     private boolean sharesCatalogueTitle(long artistId, List<String> youtubeTitles) throws Exception {
         String url = "https://itunes.apple.com/lookup?id=" + artistId + "&entity=song&limit=200";
         JSONObject response = new JSONObject(get(url));
@@ -199,20 +193,31 @@ public final class AppleArtistLogoResolver {
         }
 
         java.util.Set<String> known = AppleCatalogueMatcher.keys(youtubeTitles);
-        if (known.isEmpty()) return false;
+        if (known.isEmpty()) {
+            lastCatalogueDiagnostic = "no usable normalized YouTube title keys; sample="
+                    + sampleTitles(youtubeTitles);
+            return false;
+        }
+        java.util.Set<String> appleKeys = new java.util.LinkedHashSet<>();
         for (int i = 0; i < results.length(); i++) {
             JSONObject item = results.optJSONObject(i);
             if (item == null) continue;
             String track = AppleCatalogueMatcher.titleKey(item.optString("trackName"));
             String collection = AppleCatalogueMatcher.titleKey(item.optString("collectionName"));
+            if (track != null) appleKeys.add(track);
+            if (collection != null) appleKeys.add(collection);
             if ((track != null && known.contains(track))
                     || (collection != null && known.contains(collection))) {
+                lastCatalogueDiagnostic = "overlap confirmed; Apple items=" + results.length();
                 Log.i(TAG, "Apple catalogue overlap confirmed");
                 return true;
             }
         }
-        Log.i(TAG, "Apple catalogue overlap not found; appleItems=" + results.length()
-                + ", youtubeTitles=" + known.size());
+        lastCatalogueDiagnostic = "Apple items=" + results.length()
+                + "; YT keys=" + sampleKeys(known)
+                + "; Apple keys=" + sampleKeys(appleKeys)
+                + "; YT raw=" + sampleTitles(youtubeTitles);
+        Log.i(TAG, "Apple catalogue overlap not found; " + lastCatalogueDiagnostic);
         return false;
     }
 
@@ -231,41 +236,41 @@ public final class AppleArtistLogoResolver {
             return null;
         }
 
-        String payload = html.substring(start, end).trim();
-        final Object root;
+        final JSONObject wrapped;
         try {
-            root = payload.startsWith("[")
-                    ? new JSONArray(payload) : new JSONObject(payload);
+            // BitChord parses the script payload under a synthetic root object.
+            wrapped = new JSONObject();
+            String payload = html.substring(start, end).trim();
+            Object data = payload.startsWith("[") ? new JSONArray(payload) : new JSONObject(payload);
+            wrapped.put("d", data);
         } catch (org.json.JSONException malformedJson) {
-            // Apple may return a partially hydrated page or change its payload.
-            // Treat it as transient so callers can retry instead of caching no-logo.
             lastDiagnostic = "Apple artist page server-data JSON could not be parsed";
             return null;
         }
-        JSONObject logo = findArtistLogoPayload(root);
+
+        JSONObject header = findHeader(wrapped.opt("d"));
+        JSONObject dictionary = header == null ? null : header.optJSONObject("artistLogo");
+        JSONObject logo = dictionary == null ? null : dictionary.optJSONObject("dictionary");
         if (logo == null) {
-            lastDiagnostic = "Apple page data contains no usable artistLogo image URL for this artist";
+            lastDiagnostic = "Apple artist header has no artistLogo.dictionary";
             return null;
         }
-        String template = firstString(logo, "url", "src", "template");
+        String template = logo.optString("url", "").trim();
         if (template.isEmpty()) {
-            lastDiagnostic = "Apple artistLogo payload has no image URL";
+            lastDiagnostic = "Apple artistLogo.dictionary has no URL";
             return null;
         }
         if (template.startsWith("//")) template = "https:" + template;
         if (!template.startsWith("https://") && !template.startsWith("http://")) {
-            lastDiagnostic = "Apple artistLogo URL is not an absolute image URL";
+            lastDiagnostic = "Apple artistLogo URL is not absolute";
             return null;
         }
 
-        int width = firstPositiveInt(logo, "width", "pixelWidth");
-        int height = firstPositiveInt(logo, "height", "pixelHeight");
-        // Some Apple page variants publish a logo URL without intrinsic
-        // dimensions. Preserve it with a conservative wordmark ratio instead
-        // of dropping an otherwise valid logo payload.
+        int width = logo.optInt("width", 0);
+        int height = logo.optInt("height", 0);
         if (width <= 0 || height <= 0) {
-            width = 1200;
-            height = 300;
+            lastDiagnostic = "Apple artistLogo.dictionary has invalid dimensions";
+            return null;
         }
         String image = template.replace("{w}", "1200")
                 .replace("{h}", String.valueOf(Math.max(1, (int) (1200f * height / width))))
@@ -273,77 +278,26 @@ public final class AppleArtistLogoResolver {
         return new Result(String.valueOf(id), page, image, (float) width / height);
     }
 
-    /**
-     * Search the serialized Apple page data for an artistLogo property, then
-     * inspect only that property's subtree. Apple has used both a nested
-     * dictionary payload and direct URL-bearing objects across page variants.
-     */
-    private JSONObject findArtistLogoPayload(Object node) throws org.json.JSONException {
+    /** Return the first Apple page header object that contains artistLogo. */
+    private JSONObject findHeader(Object node) throws org.json.JSONException {
         if (node instanceof JSONObject) {
             JSONObject object = (JSONObject) node;
-            JSONObject payload = findLogoObject(object.opt("artistLogo"));
-            if (payload != null) return payload;
+            if (object.has("artistLogo")) return object;
             JSONArray names = object.names();
             if (names != null) {
                 for (int i = 0; i < names.length(); i++) {
-                    JSONObject found = findArtistLogoPayload(object.opt(names.optString(i)));
+                    JSONObject found = findHeader(object.opt(names.optString(i)));
                     if (found != null) return found;
                 }
             }
         } else if (node instanceof JSONArray) {
             JSONArray array = (JSONArray) node;
             for (int i = 0; i < array.length(); i++) {
-                JSONObject found = findArtistLogoPayload(array.opt(i));
+                JSONObject found = findHeader(array.opt(i));
                 if (found != null) return found;
             }
         }
         return null;
-    }
-
-    private JSONObject findLogoObject(Object node) throws org.json.JSONException {
-        if (node instanceof JSONObject) {
-            JSONObject object = (JSONObject) node;
-            if (!firstString(object, "url", "src", "template").isEmpty()) return object;
-            JSONArray names = object.names();
-            if (names != null) {
-                for (int i = 0; i < names.length(); i++) {
-                    JSONObject found = findLogoObject(object.opt(names.optString(i)));
-                    if (found != null) return found;
-                }
-            }
-        } else if (node instanceof JSONArray) {
-            JSONArray array = (JSONArray) node;
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject found = findLogoObject(array.opt(i));
-                if (found != null) return found;
-            }
-        } else if (node instanceof String) {
-            String value = ((String) node).trim();
-            if (value.startsWith("https://") || value.startsWith("http://") || value.startsWith("//")) {
-                JSONObject object = new JSONObject();
-                object.put("url", value);
-                return object;
-            }
-        }
-        return null;
-    }
-
-    private String firstString(JSONObject object, String... keys) {
-        if (object == null) return "";
-        for (String key : keys) {
-            String value = object.optString(key, "").trim();
-            if (!value.isEmpty() && !"null".equalsIgnoreCase(value)) return value;
-        }
-        return "";
-    }
-
-    private int firstPositiveInt(JSONObject object, String... keys) {
-        if (object == null) return 0;
-        for (String key : keys) {
-            int value = object.optInt(key, 0);
-            if (value > 0) return value;
-        }
-        return 0;
     }
 
     private String get(String address) throws Exception {

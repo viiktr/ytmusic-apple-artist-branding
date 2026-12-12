@@ -75,6 +75,14 @@ The constructor has one normal `RETURN_VOID` exit in the target DEX. A construct
 
 The latest device trace still shows route capture and the synthetic browse-dispatch entry, but no artist-header entry. Until the new constructor diagnostic is built and observed, the runtime cause remains unproven.
 
+## Verified browse-response wrapper constructor hook
+
+The exact target APK also defines Lwed.<init>(Lalts;)V in classes2.dex. Its constructor initializes the wrapper and stores the supplied parsed browse protobuf in field a (type Lalts;) before returning. The constructor has one normal RETURN_VOID exit.
+
+The constructor is called from multiple response paths, including Lgjc.apply, Lgjf.a, and Lgjg.d. The patch now hooks the constructor return and passes the fully initialized Lwed wrapper to the existing response bridge. This is deliberately broader than relying only on the synthetic Lgjc.apply dispatcher, whose runtime entry was absent in the device trace.
+
+This is an exact-binary fingerprint and source/build validation only. It does not prove that the constructor is reached for the artist-page response on-device; the next runtime signal is DIAG callback=browse-response followed by browse response captured or the canonical-identity queue diagnostic.
+
 ## Hook decision and remaining gap
 
 - Verified UI hook: `Ljcn.il(Ladrb;Ljava/lang/Object;)V`.

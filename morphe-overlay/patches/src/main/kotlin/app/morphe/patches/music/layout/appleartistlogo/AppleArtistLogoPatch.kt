@@ -9,6 +9,8 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
+import app.morphe.patches.shared.misc.litho.node.ComponentPatchFingerprint
+import app.morphe.patches.shared.misc.litho.node.LazilyConvertedElementPatchFingerprint
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -24,10 +26,24 @@ val appleArtistLogoPatch = patch(
     name = "Apple Music artist logos",
     description = "Shows verified transparent Apple Music artist wordmarks on YouTube Music artist pages."
 ) {
+    // Keep this add-on isolated from ConversionContextPatch. Morphe already applies that
+    // shared patch through core features such as Downloads/TextComponent; importing the
+    // stock treeNodeElementHookPatch here duplicates its interface injection.
     dependsOn(sharedExtensionPatch)
     compatibleWith(APPLE_ARTIST_LOGO_COMPATIBILITY)
 
     execute {
+        // Observe both Litho callbacks directly. Do not depend on Morphe's treeNodeElementHookPatch:
+        // that patch pulls in ConversionContextPatch, which is already injected by core patches.
+        ComponentPatchFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p0, p1 }, $EXTENSION_CLASS->safeOnTreeNodeResultLoaded(Ljava/lang/CharSequence;Ljava/util/List;)V"
+        )
+        LazilyConvertedElementPatchFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p0, p1 }, $EXTENSION_CLASS->safeOnTreeNodeResultLoaded(Ljava/lang/CharSequence;Ljava/util/List;)V"
+        )
+
         // Stage the add-on declaration for Morphe's existing Settings patch to merge.
         // Do not depend on settingsPatch here: it is already supplied by the main Morphe
         // source. Pulling it into this add-on bundle creates a second SettingsPatch graph,
@@ -102,19 +118,21 @@ val appleArtistLogoPatch = patch(
                         "$EXTENSION_CLASS->safeTraceBrowseCallbackEntered(Ljava/lang/Object;)V"
                 )
 
-                // The entry insertion shifts the matched response assignment by one instruction.
-                val index = fingerprint.instructionMatches.single().index + 1
-                val instruction = getInstruction(index) as TwoRegisterInstruction
-                val register = instruction.registerA
+                // Capture the value at the exact BrowseModel.response assignment.
+                // The callback dispatcher is multi-purpose: entry/return tracing alone
+                // does not expose the response on the branch that stores it. The original
+                // field-write index shifts by one after the entry hook above.
+                val responseAssignmentIndex = fingerprint.instructionMatches.single().index + 1
+                val responseAssignment = getInstruction(responseAssignmentIndex) as TwoRegisterInstruction
+                val responseRegister = responseAssignment.registerA
                 addInstruction(
-                    index + 1,
-                    "invoke-static/range { v$register .. v$register }, " +
+                    responseAssignmentIndex + 1,
+                    "invoke-static/range { v$responseRegister .. v$responseRegister }, " +
                         "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
                 )
 
                 // Trace every normal return as well. This tells us whether this synthetic
-                // dispatcher completed and which result object it returned, even when the
-                // response-field assignment fingerprint did not match the executed branch.
+                // dispatcher completed and which result object it returned.
                 val returnIndices = implementation!!.instructions
                     .mapIndexedNotNull { returnIndex, item ->
                         if (item.opcode == Opcode.RETURN_OBJECT) returnIndex else null
@@ -158,6 +176,27 @@ val appleArtistLogoPatch = patch(
                     index,
                     "invoke-static/range { p0 .. p0 }, " +
                         "$EXTENSION_CLASS->safeTraceArtistFactoryReturned(Ljava/lang/Object;)V"
+                )
+            }
+        }
+
+        // Capture every fully initialized Lwed wrapper around an Lalts browse response.
+        // This is a broader, exact-binary hook than the BrowseController synthetic dispatcher:
+        // it also catches wrappers created through alternate response paths.
+        BrowseResponseWrapperConstructorFingerprint.method.apply {
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+            check(returnIndices.isNotEmpty()) {
+                "Browse response wrapper constructor has no RETURN_VOID exit to hook"
+            }
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
                 )
             }
         }
