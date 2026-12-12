@@ -382,9 +382,13 @@ public final class AppleArtistLogoPatch {
                 setProgress(LITHO_TRACE_KEY, report.toString());
             }
             Log.w(TAG, "DIAG callback=litho-element " + event);
-            // Use rendered music-list row models as catalogue evidence. The
-            // browse protobuf path currently points at UI tabs, not track shelves.
-            if (id.contains("music_list_item") && elements != null && !elements.isEmpty()) {
+            // Only the dedicated primary-text container represents a list
+            // item's displayed title. Scanning the parent music_list_item tree
+            // also sees menus, quick actions, accessibility labels and controls
+            // (the ABBA device trace exposed those as false catalogue entries).
+            // Restrict catalogue evidence to this title-only component key.
+            if (id.contains("music_list_item_primary_text_container_key_")
+                    && elements != null && !elements.isEmpty()) {
                 final String componentId = id;
                 final ArrayList<Object> captured = new ArrayList<>(elements);
                 CATALOGUE_WORKER.execute(() -> runWorkerSafely(
