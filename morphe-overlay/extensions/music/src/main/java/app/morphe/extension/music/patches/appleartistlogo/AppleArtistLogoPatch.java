@@ -2132,12 +2132,19 @@ public final class AppleArtistLogoPatch {
             View view = pending.get(index);
             if (view instanceof TextView && !isDescendantOf(view, heroHost)) {
                 CharSequence text = ((TextView) view).getText();
-                Rect bounds = new Rect();
+                int[] location = new int[2];
+                view.getLocationOnScreen(location);
+                int viewTop = location[1];
+                int viewBottom = viewTop + view.getHeight();
+                Rect visibleBounds = new Rect();
+                boolean currentlyVisible = view.getVisibility() == View.VISIBLE
+                        && view.getGlobalVisibleRect(visibleBounds)
+                        && visibleBounds.width() > 0 && visibleBounds.height() > 0;
+                boolean inToolbarBand = view.getWidth() > 0 && view.getHeight() > 0
+                        && viewTop <= topLimit && viewBottom >= hostRect.top - band;
                 if (text != null && artistName.equals(text.toString().trim())
-                        && view.getVisibility() == View.VISIBLE
-                        && view.getGlobalVisibleRect(bounds)
-                        && bounds.width() > 0 && bounds.height() > 0
-                        && bounds.top <= topLimit && bounds.bottom >= hostRect.top - band) {
+                        && inToolbarBand
+                        && (currentlyVisible || visibility == View.VISIBLE)) {
                     view.setVisibility(visibility);
                 }
             }
