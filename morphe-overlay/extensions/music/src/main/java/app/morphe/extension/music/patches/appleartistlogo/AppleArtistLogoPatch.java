@@ -332,6 +332,28 @@ public final class AppleArtistLogoPatch {
                 + (presenter == null ? "null" : presenter.getClass().getName()));
     }
 
+    /** Litho render hook: records the component identity and bounded element shape. */
+    public static void safeOnTreeNodeResultLoaded(CharSequence identifier, List<?> elements) {
+        try {
+            StringBuilder shape = new StringBuilder();
+            int count = 0;
+            if (elements != null) {
+                for (Object element : elements) {
+                    if (count++ >= 8) break;
+                    if (shape.length() > 0) shape.append(",");
+                    shape.append(element == null ? "null" : element.getClass().getName());
+                }
+            }
+            String id = identifier == null ? "null" : identifier.toString();
+            if (id.length() > 180) id = id.substring(0, 180);
+            Log.w(TAG, "DIAG callback=litho-element identifier=" + id
+                    + " count=" + (elements == null ? -1 : elements.size())
+                    + " sampleTypes=[" + shape + "]");
+        } catch (Throwable error) {
+            Log.e(TAG, "Litho element trace failed", error);
+        }
+    }
+
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
         Log.w(TAG, "DIAG callback=browse-response wrapper="
                 + (responseWrapper == null ? "null" : responseWrapper.getClass().getName()));

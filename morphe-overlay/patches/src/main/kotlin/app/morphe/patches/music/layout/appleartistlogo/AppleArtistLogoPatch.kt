@@ -9,6 +9,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
+import app.morphe.patches.shared.misc.litho.node.hookTreeNodeResult
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -28,6 +29,11 @@ val appleArtistLogoPatch = patch(
     compatibleWith(APPLE_ARTIST_LOGO_COMPATIBILITY)
 
     execute {
+        // Observe both ordinary and lazily converted Litho nodes. This is independent
+        // of the browse-response callback path and reveals the actual rendered component IDs.
+        hookTreeNodeResult("app/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;->safeOnTreeNodeResultLoaded", false)
+        hookTreeNodeResult("app/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;->safeOnTreeNodeResultLoaded", true)
+
         // Stage the add-on declaration for Morphe's existing Settings patch to merge.
         // Do not depend on settingsPatch here: it is already supplied by the main Morphe
         // source. Pulling it into this add-on bundle creates a second SettingsPatch graph,
