@@ -1977,110 +1977,95 @@ public final class AppleArtistLogoPatch {
         return new HeroImageAnchor(host, null, new Rect());
     }
 
+    /**
+     * Replace the actual artist title with the Apple Music wordmark.
+     *
+     * The image is added to the title's immediate parent overlay and uses the
+     * title's own bounds. This makes it follow the same layout, scrolling and
+     * collapsing transforms as the text it replaces; it is not positioned on
+     * the hero photograph.
+     */
     private static void renderLogo(BoundHeader header, TextView title, Bitmap bitmap) {
         View hostView = header.host.get();
-        if (!(hostView instanceof ViewGroup) || !isDescendantOf(title, hostView)) {
-            Log.w(TAG, "logo placement skipped: presenter title is outside its hero host");
-            setDiagnosticStatus("Image loaded, but presenter title is outside its hero host.");
+        if (!(hostView instanceof ViewGroup) || !isDescendantOf(title, hostView)
+                || !(title.getParent() instanceof ViewGroup)) {
+            Log.w(TAG, "wordmark placement skipped: title has no valid presenter parent");
+            setDiagnosticStatus("Wordmark loaded, but the exact title parent is unavailable.");
             releaseLookup(header.generation);
             return;
         }
-        ViewGroup heroHost = (ViewGroup) hostView;
 
+        ViewGroup titleParent = (ViewGroup) title.getParent();
         ImageView image = new ImageView(title.getContext());
         image.setImageDrawable(new BitmapDrawable(title.getResources(), bitmap));
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setContentDescription(title.getText());
         image.setFocusable(false);
         image.setClickable(false);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         Runnable place = () -> {
             if (!isArtistLogosEnabled()
-                    || !isCurrentBinding(header.browseId, header.generation, heroHost, title)
-                    || heroHost.getWidth() <= 0 || heroHost.getHeight() <= 0
+                    || !isCurrentBinding(header.browseId, header.generation, hostView, title)
+                    || titleParent != title.getParent()
+                    || titleParent.getWidth() <= 0 || titleParent.getHeight() <= 0
                     || title.getWidth() <= 0 || title.getHeight() <= 0
                     || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
-                Log.w(TAG, "logo placement skipped: hero host or title binding is not ready");
-                setDiagnosticStatus("Image loaded, but hero host or title binding was not ready.");
+                Log.w(TAG, "wordmark placement skipped: title binding or bounds are not ready");
+                setDiagnosticStatus("Wordmark loaded, but the exact title bounds were not ready.");
                 releaseLookup(header.generation);
                 return;
             }
 
-            HeroImageAnchor anchor = findHeroImageAnchor(heroHost, title);
-            if (anchor.artwork == null || anchor.bounds.width() <= 0 || anchor.bounds.height() <= 0) {
-                setDiagnosticStatus("Logo ready, but waiting for the actual hero artwork view; artist text remains visible.");
-                setProgress(DISPLAY_KEY, "Waiting for hero artwork anchor");
-                releaseLookup(header.generation);
-                return;
-            }
-            activeHeroArtwork = new WeakReference<>(anchor.artwork);
-            ViewGroup overlayHost = anchor.overlayHost;
-            Rect hero = anchor.bounds;
-            float heroWidth = hero.width();
-            float heroHeight = hero.height();
-            float bitmapRatio = (float) bitmap.getWidth() / (float) bitmap.getHeight();
-            // Keep the wordmark in the lower-left portion of the hero image,
-            // away from faces typically centered in the artwork.
-            float maxWidth = heroWidth * 0.72f;
-            float maxHeight = heroHeight * 0.20f;
-            float logoWidth = Math.min(maxWidth, maxHeight * bitmapRatio);
-            float logoHeight = logoWidth / bitmapRatio;
-            if (logoWidth < 1f || logoHeight < 1f) {
-                setDiagnosticStatus("Image loaded, but hero image bounds were too small.");
+            Rect titleBounds = new Rect(title.getLeft(), title.getTop(),
+                    title.getRight(), title.getBottom());
+            if (titleBounds.isEmpty()) {
+                setDiagnosticStatus("Wordmark loaded, but the artist title has empty bounds.");
                 releaseLookup(header.generation);
                 return;
             }
 
-            // Keep the earlier vertical position: the lower adjustment covered
-            // the listening statistics on some artist headers.
-            int left = Math.round(hero.left + (heroWidth - logoWidth) / 2f);
-            int bottom = Math.round(hero.bottom - heroHeight * 0.10f);
-            int right = Math.round(left + logoWidth);
-            int top = Math.round(bottom - logoHeight);
-            image.layout(left, top, right, bottom);
+            // Preserve the text view's exact title slot. FIT_CENTER scales the
+            // Apple wordmark proportionally without changing YTM's layout.
+            image.layout(titleBounds.left, titleBounds.top,
+                    titleBounds.right, titleBounds.bottom);
 
-            // Keep rendering idempotent: remove the previously tracked overlay
-            // before attaching its replacement. A presenter can bind repeatedly
-            // without a detach/attach transition, including for the same artist.
             ImageView previousImage = activeLogoView == null ? null : activeLogoView.get();
             ViewGroup previousParent = activeLogoParent == null ? null : activeLogoParent.get();
             View previousHost = activeLogoHost == null ? null : activeLogoHost.get();
+            TextView previousTitle = activeLogoTitle == null ? null : activeLogoTitle.get();
             String previousArtist = activeLogoArtistName;
-            if (previousImage != null) {
-                ViewGroup removalParent = previousParent != null ? previousParent : overlayHost;
-                removalParent.getOverlay().remove(previousImage);
+            if (previousImage != null && previousParent != null) {
+                previousParent.getOverlay().remove(previousImage);
+            }
+            if (previousTitle != null && previousTitle != title) {
+                previousTitle.setVisibility(View.VISIBLE);
             }
             if (previousHost != null && previousArtist != null
-                    && (previousHost != heroHost || !previousArtist.equals(header.artistName))) {
-                setArtistTitleVisibility(previousHost, previousArtist, View.VISIBLE);
+                    && (previousHost != hostView || !previousArtist.equals(header.artistName))) {
+                setCompactToolbarArtistTitleVisibility(previousHost, previousArtist, View.VISIBLE);
             }
 
-            overlayHost.getOverlay().add(image);
-
-            // The presenter field can be a stale/secondary title TextView.
-            // Hide the actual visible artist-name TextView found inside this
-            // hero host, falling back to the presenter field only if needed.
-            // YTM can keep multiple title TextViews alive in a reused header.
-            // Hide every exact artist-name copy, not just the first visible match.
-            setArtistTitleVisibility(heroHost, header.artistName, View.INVISIBLE);
-            setCompactToolbarArtistTitleVisibility(heroHost, header.artistName, View.INVISIBLE);
+            titleParent.getOverlay().add(image);
+            title.setVisibility(View.INVISIBLE);
+            // Also suppress the collapsing-toolbar duplicate, so the wordmark
+            // remains the single visible artist title while the header collapses.
+            setCompactToolbarArtistTitleVisibility(hostView, header.artistName, View.INVISIBLE);
 
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
-            activeLogoHost = new WeakReference<>(heroHost);
+            activeLogoHost = new WeakReference<>(hostView);
             activeLogoArtistName = header.artistName;
-            activeLogoParent = new WeakReference<>(overlayHost);
-            setProgress(DISPLAY_KEY, "Displayed in hero-image overlay");
-            setDiagnosticStatus("Displayed Apple artist logo in artwork-parent overlay: " + header.artistName
-                    + "; heroBounds=" + hero + "; logoBounds=" + left + "," + top + ","
-                    + (right - left) + "x" + (bottom - top));
-            Log.w(TAG, "DIAG artwork-parent-overlay artist=" + header.artistName
-                    + " overlayHost=" + overlayHost.getClass().getName()
-                    + " heroBounds=" + hero + " logoBounds=" + left + "," + top
-                    + "," + (right - left) + "x" + (bottom - top));
+            activeLogoParent = new WeakReference<>(titleParent);
+            setProgress(DISPLAY_KEY, "Apple wordmark replacing artist title");
+            setDiagnosticStatus("Apple Music wordmark replaced the artist title: "
+                    + header.artistName + "; titleBounds=" + titleBounds);
+            Log.i(TAG, "DIAG title-wordmark artist=" + header.artistName
+                    + " parent=" + titleParent.getClass().getName()
+                    + " bounds=" + titleBounds);
         };
 
-        if (heroHost.getWidth() > 0 && heroHost.getHeight() > 0
+        if (titleParent.getWidth() > 0 && titleParent.getHeight() > 0
                 && title.getWidth() > 0 && title.getHeight() > 0) {
             place.run();
             return;
@@ -2089,15 +2074,15 @@ public final class AppleArtistLogoPatch {
         final View.OnLayoutChangeListener[] listener = new View.OnLayoutChangeListener[1];
         listener[0] = (view, left, top, right, bottom,
                        oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (heroHost.getWidth() <= 0 || heroHost.getHeight() <= 0
+            if (titleParent.getWidth() <= 0 || titleParent.getHeight() <= 0
                     || title.getWidth() <= 0 || title.getHeight() <= 0) return;
-            heroHost.removeOnLayoutChangeListener(listener[0]);
+            titleParent.removeOnLayoutChangeListener(listener[0]);
             place.run();
         };
-        heroHost.addOnLayoutChangeListener(listener[0]);
-        if (heroHost.getWidth() > 0 && heroHost.getHeight() > 0
+        titleParent.addOnLayoutChangeListener(listener[0]);
+        if (titleParent.getWidth() > 0 && titleParent.getHeight() > 0
                 && title.getWidth() > 0 && title.getHeight() > 0) {
-            heroHost.removeOnLayoutChangeListener(listener[0]);
+            titleParent.removeOnLayoutChangeListener(listener[0]);
             place.run();
         }
     }
