@@ -385,9 +385,10 @@ public final class AppleArtistLogoPatch {
             // Use rendered music-list row models as catalogue evidence. The
             // browse protobuf path currently points at UI tabs, not track shelves.
             if (id.contains("music_list_item") && elements != null && !elements.isEmpty()) {
+                final String componentId = id;
                 final ArrayList<Object> captured = new ArrayList<>(elements);
                 CATALOGUE_WORKER.execute(() -> runWorkerSafely(
-                        () -> mergeRenderedTrackTitles(id, captured)));
+                        () -> mergeRenderedTrackTitles(componentId, captured)));
             }
         } catch (Throwable error) {
             Log.e(TAG, "Litho element trace failed", error);
