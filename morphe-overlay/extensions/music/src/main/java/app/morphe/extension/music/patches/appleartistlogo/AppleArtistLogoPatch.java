@@ -382,9 +382,129 @@ public final class AppleArtistLogoPatch {
                 setProgress(LITHO_TRACE_KEY, report.toString());
             }
             Log.w(TAG, "DIAG callback=litho-element " + event);
+            // Use rendered music-list row models as catalogue evidence. The
+            // browse protobuf path currently points at UI tabs, not track shelves.
+            if (id.contains("music_list_item") && elements != null && !elements.isEmpty()) {
+                final ArrayList<Object> captured = new ArrayList<>(elements);
+                CATALOGUE_WORKER.execute(() -> runWorkerSafely(
+                        () -> mergeRenderedTrackTitles(id, captured)));
+            }
         } catch (Throwable error) {
             Log.e(TAG, "Litho element trace failed", error);
         }
+    }
+
+    private static void mergeRenderedTrackTitles(String componentId, List<?> elements) {
+        LinkedHashSet<String> found = new LinkedHashSet<>();
+        for (Object element : elements) {
+            collectRenderedTrackText(element, 0,
+                    new java.util.IdentityHashMap<Object, Boolean>(), found, new int[]{0});
+            if (found.size() >= 80) break;
+        }
+        if (found.isEmpty()) {
+            Log.i(TAG, "Litho track-row callback had no readable title strings: " + componentId);
+            return;
+        }
+
+        final long generation;
+        final int mergedCount;
+        synchronized (LOCK) {
+            if (activeBrowseId == null || !isArtistBrowseId(activeBrowseId)
+                    || activeBrowseResponse == null
+                    || responseGeneration != routeGeneration
+                    || !activeBrowseId.equals(responseBrowseId)) {
+                Log.i(TAG, "ignoring Litho track rows outside an active artist browse response");
+                return;
+            }
+            LinkedHashSet<String> merged = new LinkedHashSet<>(activeCatalogueTitles);
+            merged.addAll(found);
+            activeCatalogueTitles = Collections.unmodifiableList(new ArrayList<>(merged));
+            catalogueExtractionPending = false;
+            lookupGeneration = -1L;
+            generation = routeGeneration;
+            mergedCount = merged.size();
+        }
+        StringBuilder sample = new StringBuilder();
+        int shown = 0;
+        for (String title : found) {
+            if (shown++ >= 8) break;
+            if (sample.length() > 0) sample.append(" | ");
+            sample.append(title);
+        }
+        setProgress(CATALOGUE_KEY, "Litho track rows from " + componentId
+                + "; candidates=" + found.size() + "; total=" + mergedCount
+                + "; sample=" + sample);
+        Log.i(TAG, "Litho catalogue titles captured: component=" + componentId
+                + "; candidates=" + found.size() + "; sample=" + sample);
+        maybeResolveAndRender(generation);
+    }
+
+    /** Walk only the backing model of rendered music-list elements; hard-bounded. */
+    private static void collectRenderedTrackText(Object value, int depth,
+            java.util.IdentityHashMap<Object, Boolean> seen, Set<String> output, int[] nodes) {
+        if (value == null || depth > 7 || nodes[0]++ >= 900 || output.size() >= 80
+                || seen.put(value, Boolean.TRUE) != null) return;
+        if (value instanceof CharSequence) {
+            String text = value.toString().trim().replace('\n', ' ').replace('\r', ' ');
+            if (isRenderedTrackTitleCandidate(text)) output.add(text);
+            return;
+        }
+        if (value instanceof Number || value instanceof Boolean || value instanceof Character
+                || value instanceof Enum<?> || value instanceof Class<?>) return;
+        if (value instanceof Map<?, ?>) {
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+                collectRenderedTrackText(entry.getValue(), depth + 1, seen, output, nodes);
+                if (nodes[0] >= 900 || output.size() >= 80) break;
+            }
+            return;
+        }
+        if (value instanceof Iterable<?>) {
+            int index = 0;
+            for (Object child : (Iterable<?>) value) {
+                if (index++ >= 40 || nodes[0] >= 900 || output.size() >= 80) break;
+                collectRenderedTrackText(child, depth + 1, seen, output, nodes);
+            }
+            return;
+        }
+        if (value.getClass().isArray()) {
+            int length = Math.min(java.lang.reflect.Array.getLength(value), 40);
+            for (int i = 0; i < length && nodes[0] < 900 && output.size() < 80; i++) {
+                collectRenderedTrackText(java.lang.reflect.Array.get(value, i),
+                        depth + 1, seen, output, nodes);
+            }
+            return;
+        }
+        for (Class<?> type = value.getClass(); type != null && type != Object.class
+                && nodes[0] < 900 && output.size() < 80; type = type.getSuperclass()) {
+            String className = type.getName();
+            if (className.startsWith("java.") || className.startsWith("android.")
+                    || className.startsWith("androidx.") || className.startsWith("kotlin.")) continue;
+            for (Field field : type.getDeclaredFields()) {
+                if (nodes[0] >= 900 || output.size() >= 80) break;
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) || field.isSynthetic()
+                        || "unknownFields".equals(field.getName())
+                        || field.getName().startsWith("memoized")) continue;
+                try {
+                    field.setAccessible(true);
+                    collectRenderedTrackText(field.get(value), depth + 1, seen, output, nodes);
+                } catch (Throwable ignored) {
+                    // Inaccessible fields are not evidence.
+                }
+            }
+        }
+    }
+
+    private static boolean isRenderedTrackTitleCandidate(String text) {
+        if (text == null || text.length() < 3 || text.length() > 100) return false;
+        if (text.matches("UC[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{11}|MPRE[A-Za-z0-9_-]{4,}")) return false;
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://")
+                || lower.contains("показвания") || lower.contains("бързо набиране")
+                || lower.equals("samples") || lower.equals("action menu")
+                || lower.equals("menu") || lower.equals("true") || lower.equals("false")) return false;
+        int letters = 0;
+        for (int i = 0; i < text.length(); i++) if (Character.isLetter(text.charAt(i))) letters++;
+        return letters >= 3;
     }
 
     /**
