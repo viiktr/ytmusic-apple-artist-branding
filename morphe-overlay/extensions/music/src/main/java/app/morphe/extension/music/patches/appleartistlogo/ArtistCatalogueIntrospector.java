@@ -6,6 +6,8 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
@@ -230,7 +232,17 @@ final class ArtistCatalogueIntrospector {
             for (Class<?> type = value.getClass(); type != null && type != Object.class;
                     type = type.getSuperclass()) {
                 if (isFrameworkType(type)) continue;
-                for (Field field : type.getDeclaredFields()) {
+                Field[] orderedFields = type.getDeclaredFields();
+                // In the captured YTM artist response, the protobuf's first
+                // declared fields are continuation/metadata-heavy. The schema
+                // trace places the useful catalogue-bearing branches at root
+                // fields m, z and g. Visit those first so a bounded traversal
+                // reaches catalogue rows before spending its budget on metadata.
+                if (depth == 0) {
+                    Arrays.sort(orderedFields, Comparator.comparingInt(
+                            field -> rootFieldPriority(field.getName())));
+                }
+                for (Field field : orderedFields) {
                     if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive() || field.isSynthetic()) continue;
                     try {
                         field.setAccessible(true);
@@ -285,6 +297,15 @@ final class ArtistCatalogueIntrospector {
         List<String> all = new ArrayList<>(localStrings);
         for (NodeResult child : children) all.addAll(child.texts);
         return new NodeResult(hasItemId, all, true);
+    }
+
+    private static int rootFieldPriority(String name) {
+        if ("m".equals(name)) return 0;
+        if ("z".equals(name)) return 1;
+        if ("g".equals(name)) return 2;
+        if ("d".equals(name)) return 3;
+        if ("c".equals(name)) return 4;
+        return 10;
     }
 
     private static boolean isGeneratedMessage(Class<?> type) {
