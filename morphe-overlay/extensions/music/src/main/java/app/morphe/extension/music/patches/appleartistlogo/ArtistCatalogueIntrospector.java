@@ -26,10 +26,10 @@ import java.util.regex.Pattern;
 final class ArtistCatalogueIntrospector {
     private static final String TAG = "AppleArtistLogo";
     private static final Pattern CATALOGUE_ITEM_ID = Pattern.compile("(?:[A-Za-z0-9_-]{11}|MPRE[A-Za-z0-9_-]{4,})");
-    private static final int MAX_NODES = 6000;
-    private static final int MAX_DEPTH = 18;
+    private static final int MAX_NODES = 30000;
+    private static final int MAX_DEPTH = 24;
     private static final int MAX_TITLES = 300;
-    private static final int MAX_TEXTS_PER_NODE = 512;
+    private static final int MAX_TEXTS_PER_NODE = 1024;
     private static volatile String lastDiagnostics = "Not scanned";
 
     static String getLastDiagnostics() { return lastDiagnostics; }
@@ -49,7 +49,7 @@ final class ArtistCatalogueIntrospector {
                     .append(title.replace("\\n", " ").replace("\\r", " ")).append("\"");
         }
         lastDiagnostics = "root=" + response.getClass().getName()
-                + ", nodes=" + state.nodes + ", messages=" + state.generatedMessages
+                + ", nodes=" + state.nodes + (state.nodes >= MAX_NODES ? " (scan limit reached)" : "") + ", messages=" + state.generatedMessages
                 + ", wrappers=" + state.wrapperObjects + ", inaccessible=" + state.inaccessibleFields
                 + ", strings=" + state.charSequences + ", ByteStrings=" + state.byteStringsDecoded
                 + ", item-ID branches=" + state.catalogueIdBranches + ", titles=" + state.titles.size()
