@@ -6,6 +6,7 @@ import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -58,7 +59,18 @@ final class ArtistBrowseIdIntrospector {
         Set<String> ids = new LinkedHashSet<>();
         Set<String> scoped = new LinkedHashSet<>();
         boolean hasName = false;
-        if (value instanceof Iterable<?>) {
+        if (value instanceof Map<?, ?>) {
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+                Node keyNode = scan(entry.getKey(), depth + 1, state);
+                Node valueNode = scan(entry.getValue(), depth + 1, state);
+                hasName |= keyNode.hasArtistName || valueNode.hasArtistName;
+                ids.addAll(keyNode.channelIds);
+                ids.addAll(valueNode.channelIds);
+                scoped.addAll(keyNode.artistScopedIds);
+                scoped.addAll(valueNode.artistScopedIds);
+                if (state.nodes >= MAX_NODES) break;
+            }
+        } else if (value instanceof Iterable<?>) {
             for (Object child : (Iterable<?>) value) {
                 Node node = scan(child, depth + 1, state);
                 hasName |= node.hasArtistName;
@@ -75,11 +87,16 @@ final class ArtistBrowseIdIntrospector {
                 scoped.addAll(node.artistScopedIds);
                 if (state.nodes >= MAX_NODES) break;
             }
-        } else if (isGeneratedMessage(value.getClass())) {
-            for (Class<?> type = value.getClass(); type != null && isGeneratedLayer(type);
+        } else if (!isFrameworkType(value.getClass())) {
+            // YTM browse responses can be obfuscated app-model wrappers rather than
+            // GeneratedMessageLite subclasses. The protobuf-only gate returned after
+            // one node for such wrappers and never inspected their fields.
+            for (Class<?> type = value.getClass(); type != null && !isFrameworkType(type);
                     type = type.getSuperclass()) {
                 for (Field field : type.getDeclaredFields()) {
-                    if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
+                    if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()
+                            || field.isSynthetic() || field.getName().equals("unknownFields")
+                            || field.getName().startsWith("memoized")) continue;
                     try {
                         field.setAccessible(true);
                         Object child = field.get(value);
@@ -100,6 +117,14 @@ final class ArtistBrowseIdIntrospector {
         // protobuf subtree with the exact visible artist name.
         if (hasName && ids.size() == 1) scoped.add(ids.iterator().next());
         return new Node(hasName, ids, scoped);
+    }
+
+    private static boolean isFrameworkType(Class<?> type) {
+        String name = type.getName();
+        return name.startsWith("java.") || name.startsWith("javax.")
+                || name.startsWith("android.") || name.startsWith("androidx.")
+                || name.startsWith("kotlin.") || name.startsWith("sun.")
+                || name.startsWith("dalvik.") || name.startsWith("libcore.");
     }
 
     private static boolean isGeneratedMessage(Class<?> type) {

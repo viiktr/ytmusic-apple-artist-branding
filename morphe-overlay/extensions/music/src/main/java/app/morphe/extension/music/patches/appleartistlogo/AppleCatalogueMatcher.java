@@ -6,27 +6,18 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Conservative cross-service matching for Apple Music and YouTube Music titles.
- *
- * Artist names and track titles are not identities by themselves. This helper
- * only normalizes spelling/formatting; callers still require a shared catalogue
- * title before accepting an Apple artist candidate.
- */
+/** BitChord-compatible spelling normalization for strict Apple/YTM catalogue matching. */
 public final class AppleCatalogueMatcher {
-    private AppleCatalogueMatcher() {
-    }
+    private AppleCatalogueMatcher() { }
 
-    /** Normalize artist names; Apple's KR$NA and YouTube's Krsna are equivalent. */
+    /** Apple's KR$NA and YouTube's Krsna are equivalent. */
     public static String artistKey(String name) {
-        if (name == null) return "";
-        return fold(name.replace('$', 's'));
+        return name == null ? "" : fold(name.replace('$', 's'));
     }
 
     /**
-     * Normalize a track/release title across Apple and YouTube.
-     * Apple commonly adds parenthetical/bracketed editions and "- Single"/"- EP".
-     * Very short titles are deliberately excluded because they are weak evidence.
+     * Match BitChord's catalogue key exactly: remove Apple edition/Single/EP
+     * suffixes, fold accents and punctuation, and reject titles shorter than four.
      */
     public static String titleKey(String title) {
         if (title == null) return null;
@@ -35,12 +26,12 @@ public final class AppleCatalogueMatcher {
         if (parenthetical >= 0) value = value.substring(0, parenthetical);
         int bracketed = value.indexOf(" [");
         if (bracketed >= 0) value = value.substring(0, bracketed);
-        value = value.replaceFirst("(?i)\\s+-\\s+(single|ep)$", "");
-        String key = fold(value);
+        if (value.endsWith(" - Single")) value = value.substring(0, value.length() - " - Single".length());
+        if (value.endsWith(" - EP")) value = value.substring(0, value.length() - " - EP".length());
+        String key = artistKey(value);
         return key.length() >= 4 ? key : null;
     }
 
-    /** Build the set of useful title keys supplied by the YouTube artist page. */
     public static Set<String> keys(Collection<String> titles) {
         Set<String> result = new HashSet<>();
         if (titles == null) return result;

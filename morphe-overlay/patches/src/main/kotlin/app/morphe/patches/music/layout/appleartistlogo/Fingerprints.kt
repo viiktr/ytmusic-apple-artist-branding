@@ -55,6 +55,18 @@ internal object BrowseResponseBindFingerprint : Fingerprint(
 )
 
 /**
+ * Every completed Lwed(Lalts) constructor wraps a parsed browse response.
+ * Hooking the wrapper itself covers response paths that do not pass through
+ * the BrowseController synthetic apply() dispatcher.
+ */
+internal object BrowseResponseWrapperConstructorFingerprint : Fingerprint(
+    definingClass = "Lwed;",
+    name = "<init>",
+    returnType = "V",
+    parameters = listOf("Lalts;")
+)
+
+/**
  * Factory registered for the Lanxw artist header model. Its switch case 5
  * constructs Ljcn in the exact target APK.
  */

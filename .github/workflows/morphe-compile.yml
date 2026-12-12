@@ -49,8 +49,6 @@ jobs:
              morphe/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/
           cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/*.java \
              morphe/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/
-          cp branding/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/settings/preference/AppleArtistLogoStatusPreference.java \
-             morphe/extensions/music/src/main/java/app/morphe/extension/music/settings/preference/
           # Register a persistent setting and place its switch inside Morphe's existing Appearance page.
           python3 - <<'PY'
           from pathlib import Path
@@ -136,6 +134,9 @@ jobs:
           keep_dirs = [
               root / "music/layout/appleartistlogo",
               root / "music/misc/extension",
+              root / "music/misc/litho/node",
+              root / "shared/misc/litho/node",
+              root / "shared/misc/litho/context",
           ]
           removed = 0
           for path in root.rglob("*.kt"):
@@ -247,8 +248,6 @@ jobs:
           keys = [item.attrib.get(android_key) for item in preferences]
           if keys.count("morphe_apple_artist_logos_enabled") != 1:
               raise SystemExit("ERROR: expected exactly one Apple artist-logo switch")
-          if keys.count("morphe_apple_artist_logos_status") != 1:
-              raise SystemExit("ERROR: expected exactly one Apple artist-logo diagnostic status row")
           source = Path("../branding/morphe-overlay/patches/src/main/kotlin/app/morphe/patches/music/layout/appleartistlogo/AppleArtistLogoPatch.kt").read_text()
           required = [
               'inputStreamFromBundledResource("addon", "morphe_addon_prefs.xml")',
