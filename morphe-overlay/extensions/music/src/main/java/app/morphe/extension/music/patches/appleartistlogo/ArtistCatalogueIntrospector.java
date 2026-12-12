@@ -49,7 +49,7 @@ final class ArtistCatalogueIntrospector {
                     .append(title.replace("\\n", " ").replace("\\r", " ")).append("\"");
         }
         lastDiagnostics = "root=" + response.getClass().getName() + ", fields=" + describeRoot(response)
-                + ", nodes=" + state.nodes + (state.nodes >= MAX_NODES ? " (scan limit reached)" : "") + ", messages=" + state.generatedMessages
+                + ", shape=" + describeShape(response) + ", nodes=" + state.nodes + (state.nodes >= MAX_NODES ? " (scan limit reached)" : "") + ", messages=" + state.generatedMessages
                 + ", wrappers=" + state.wrapperObjects + ", inaccessible=" + state.inaccessibleFields
                 + ", strings=" + state.charSequences + ", ByteStrings=" + state.byteStringsDecoded
                 + ", item-ID branches=" + state.catalogueIdBranches + ", titles=" + state.titles.size()
@@ -88,6 +88,58 @@ final class ArtistCatalogueIntrospector {
             }
         }
         return out.append("]").toString();
+    }
+
+    /** Shallow field-shape trace of the response's first few obfuscated message layers. */
+    private static String describeShape(Object root) {
+        StringBuilder out = new StringBuilder();
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        describeShapeNode(root, 0, out, seen, new int[]{0});
+        return out.toString();
+    }
+
+    private static void describeShapeNode(Object value, int depth, StringBuilder out,
+            IdentityHashMap<Object, Boolean> seen, int[] count) {
+        if (value == null || depth > 3 || count[0] >= 34 || seen.put(value, Boolean.TRUE) != null) return;
+        Class<?> cls = value.getClass();
+        if (value instanceof CharSequence || value instanceof Number || value instanceof Boolean
+                || value instanceof Character || value instanceof Enum<?> || cls.isArray()
+                || value instanceof Iterable<?> || value instanceof Map<?, ?>) {
+            if (out.length() < 1800) out.append(depth == 0 ? "" : " ");
+            return;
+        }
+        if (isFrameworkType(cls)) return;
+        if (out.length() < 1800) out.append("{").append(cls.getSimpleName()).append(":");
+        count[0]++;
+        int fields = 0;
+        for (Class<?> type = cls; type != null && type != Object.class; type = type.getSuperclass()) {
+            if (isFrameworkType(type)) continue;
+            for (Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                if (fields++ >= 12 || count[0] >= 34) break;
+                if (out.length() < 1800) out.append(field.getName()).append("=");
+                try {
+                    field.setAccessible(true);
+                    Object child = field.get(value);
+                    if (child == null) {
+                        if (out.length() < 1800) out.append("null;");
+                    } else {
+                        Class<?> childClass = child.getClass();
+                        if (out.length() < 1800) out.append(childClass.getSimpleName());
+                        if (!childClass.isPrimitive() && !(child instanceof CharSequence)
+                                && !(child instanceof Number) && !(child instanceof Boolean)
+                                && !(child instanceof Character) && !childClass.isEnum()
+                                && !isFrameworkType(childClass)) {
+                            if (out.length() < 1800) out.append("->");
+                            describeShapeNode(child, depth + 1, out, seen, count);
+                        } else if (out.length() < 1800) out.append(";");
+                    }
+                } catch (Throwable ignored) {
+                    if (out.length() < 1800) out.append("?;");
+                }
+            }
+        }
+        if (out.length() < 1800) out.append("}");
     }
 
     private static NodeResult scan(Object value, int depth, State state) {
