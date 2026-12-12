@@ -833,6 +833,68 @@ public final class AppleArtistLogoPatch {
         onArtistHeaderBound(presenter, "G");
     }
 
+    /**
+     * Read-only inventory of exact artist-name TextViews in the current window.
+     * This distinguishes YTM's expanded hero title from its compact toolbar copy
+     * without hiding or modifying either view.
+     */
+    private static void recordArtistTitleHierarchy(View host, String artistName) {
+        if (host == null || artistName == null || artistName.isEmpty()) return;
+        View root = host.getRootView();
+        Runnable inspect = () -> {
+            try {
+                ArrayList<View> pending = new ArrayList<>();
+                pending.add(root);
+                StringBuilder report = new StringBuilder();
+                int matches = 0;
+                for (int index = 0; index < pending.size() && index < 1400; index++) {
+                    View view = pending.get(index);
+                    if (view instanceof TextView) {
+                        CharSequence value = ((TextView) view).getText();
+                        if (value != null && artistName.equals(value.toString().trim())) {
+                            int[] location = new int[2];
+                            view.getLocationOnScreen(location);
+                            String parent = view.getParent() == null ? "none"
+                                    : view.getParent().getClass().getSimpleName();
+                            String id = "no-id";
+                            try {
+                                if (view.getId() != View.NO_ID) {
+                                    id = view.getResources().getResourceEntryName(view.getId());
+                                }
+                            } catch (Throwable ignored) {
+                                id = "id-" + view.getId();
+                            }
+                            if (report.length() > 0) report.append(" | ");
+                            report.append("#").append(matches)
+                                    .append(":").append(view.getClass().getSimpleName())
+                                    .append(" parent=").append(parent)
+                                    .append(" id=").append(id)
+                                    .append(" y=").append(location[1])
+                                    .append(" size=").append(view.getWidth()).append("x").append(view.getHeight())
+                                    .append(" visibility=").append(view.getVisibility());
+                            matches++;
+                            if (matches >= 8) break;
+                        }
+                    }
+                    if (view instanceof ViewGroup) {
+                        ViewGroup group = (ViewGroup) view;
+                        for (int child = 0; child < group.getChildCount() && pending.size() < 1400; child++) {
+                            pending.add(group.getChildAt(child));
+                        }
+                    }
+                }
+                String value = "artist=" + artistName + "; exactTitleViews=" + matches
+                        + "; " + (report.length() == 0 ? "none found" : report);
+                if (value.length() > 2600) value = value.substring(0, 2600);
+                setProgress("morphe_apple_artist_logos_progress_titles", value);
+                Log.w(TAG, "DIAG artist-title hierarchy " + value);
+            } catch (Throwable error) {
+                Log.w(TAG, "artist-title hierarchy trace failed", error);
+            }
+        };
+        if (!root.post(inspect)) inspect.run();
+    }
+
     private static void onArtistHeaderBound(Object presenter, String titleField) {
         if (presenter == null) return;
         View host = readViewField(presenter, "f");
@@ -893,6 +955,7 @@ public final class AppleArtistLogoPatch {
         final Object queuedResponse;
         final boolean waitingForRoute;
         String artistName = title.getText().toString().trim();
+        recordArtistTitleHierarchy(host, artistName);
         // Prefer the independently verified Justice cross-service identity even
         // when YTM has already published a different or recommendation-derived UC ID.
         if ("justice".equalsIgnoreCase(artistName)) {
