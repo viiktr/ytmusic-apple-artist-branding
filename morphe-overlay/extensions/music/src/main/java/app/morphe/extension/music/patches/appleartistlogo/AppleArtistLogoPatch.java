@@ -721,8 +721,14 @@ public final class AppleArtistLogoPatch {
             // Content-free structural trace: class/field names, collection sizes and coarse string shapes only.
             try {
                 String schema = ArtistResponseSchemaTracer.trace(capturedResponse);
-                for (int i = 0; i < schema.length(); i += 3000) {
-                    Log.i(TAG, "SCHEMA " + schema.substring(i, Math.min(schema.length(), i + 3000)));
+                for (String chunk : ArtistResponseSchemaTracer.chunks(schema, 3000)) {
+                    Log.i(TAG, "SCHEMA " + chunk);
+                }
+                // Deep, content-free trace of just the located browse sections (shelves/rows).
+                String sectionSchema = ArtistResponseSchemaTracer.traceSections(
+                        ArtistCatalogueIntrospector.locateSections(capturedResponse));
+                for (String chunk : ArtistResponseSchemaTracer.chunks(sectionSchema, 3000)) {
+                    Log.i(TAG, "SECTIONS " + chunk);
                 }
             } catch (Throwable error) {
                 Log.w(TAG, "schema trace failed", error);
