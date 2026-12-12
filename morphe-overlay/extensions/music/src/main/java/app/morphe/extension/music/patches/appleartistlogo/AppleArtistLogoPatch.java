@@ -790,9 +790,9 @@ public final class AppleArtistLogoPatch {
                 && visibleLogo.getVisibility() == View.VISIBLE
                 && visibleLogo.getWidth() > 0 && visibleLogo.getHeight() > 0
                 && logoHost != null && logoHost.isAttachedToWindow()
-                && logoParent == logoHost && logoParent.isAttachedToWindow()
                 && logoTitle != null && logoTitle.isAttachedToWindow()
-                && logoTitle.getParent() != null
+                && logoParent != null && logoParent == logoTitle.getParent()
+                && logoParent.isAttachedToWindow()
                 && activeLogoArtistName != null
                 && activeLogoArtistName.equals(logoTitle.getText() == null
                     ? "" : logoTitle.getText().toString().trim());
@@ -850,11 +850,13 @@ public final class AppleArtistLogoPatch {
                 ImageView currentLogo = activeLogoView == null ? null : activeLogoView.get();
                 View currentHost = activeLogoHost == null ? null : activeLogoHost.get();
                 ViewGroup currentParent = activeLogoParent == null ? null : activeLogoParent.get();
+                TextView currentLogoTitle = activeLogoTitle == null ? null : activeLogoTitle.get();
                 existingLogoVisible = currentLogo != null && currentLogo.isAttachedToWindow()
                         && currentLogo.getVisibility() == View.VISIBLE
                         && currentLogo.getWidth() > 0 && currentLogo.getHeight() > 0
                         && currentHost != null && currentHost.isAttachedToWindow()
-                        && currentParent == currentHost && currentParent.isAttachedToWindow();
+                        && currentLogoTitle != null && currentParent == currentLogoTitle.getParent()
+                        && currentParent.isAttachedToWindow();
             } else {
                 existingHeader = null;
                 existingBitmap = null;
