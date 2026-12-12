@@ -1,0 +1,563 @@
+From 2816e4512b021a285f44a6d4bd1ce6eaf4557f88 Mon Sep 17 00:00:00 2001
+From: claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 09:15:29 +0000
+Subject: [PATCH] Scan located browse sections with per-section budgets; add
+ section-level schema trace and regression tests
+
+---
+ android/src/test/java/android/util/Log.java   |  12 ++
+ .../ArtistCatalogueIntrospectorTest.java      | 117 ++++++++++++++++++
+ build.gradle.kts                              |   8 ++
+ docs/ARTIST_RESPONSE_SCHEMA.md                |  40 ++++++
+ .../appleartistlogo/AppleArtistLogoPatch.java |  10 +-
+ .../ArtistCatalogueIntrospector.java          | 114 +++++++++++++++--
+ .../ArtistResponseSchemaTracer.java           |  75 ++++++++++-
+ 7 files changed, 358 insertions(+), 18 deletions(-)
+ create mode 100644 android/src/test/java/android/util/Log.java
+ create mode 100644 android/src/test/java/app/morphe/extension/music/patches/appleartistlogo/ArtistCatalogueIntrospectorTest.java
+ create mode 100644 docs/ARTIST_RESPONSE_SCHEMA.md
+
+diff --git a/android/src/test/java/android/util/Log.java b/android/src/test/java/android/util/Log.java
+new file mode 100644
+index 0000000..5c8d5cb
+--- /dev/null
++++ b/android/src/test/java/android/util/Log.java
+@@ -0,0 +1,12 @@
++package android.util;
++
++/** Minimal JVM stand-in so extension classes that log can be unit tested off-device. */
++public final class Log {
++    private Log() { }
++    public static int i(String tag, String msg) { return 0; }
++    public static int w(String tag, String msg) { return 0; }
++    public static int w(String tag, String msg, Throwable t) { return 0; }
++    public static int e(String tag, String msg) { return 0; }
++    public static int e(String tag, String msg, Throwable t) { return 0; }
++    public static int d(String tag, String msg) { return 0; }
++}
+diff --git a/android/src/test/java/app/morphe/extension/music/patches/appleartistlogo/ArtistCatalogueIntrospectorTest.java b/android/src/test/java/app/morphe/extension/music/patches/appleartistlogo/ArtistCatalogueIntrospectorTest.java
+new file mode 100644
+index 0000000..2d1e645
+--- /dev/null
++++ b/android/src/test/java/app/morphe/extension/music/patches/appleartistlogo/ArtistCatalogueIntrospectorTest.java
+@@ -0,0 +1,117 @@
++package app.morphe.extension.music.patches.appleartistlogo;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import org.junit.jupiter.api.Test;
++
++/**
++ * Fixture mirrors the schema captured from YouTube Music 9.47.53 (Lana Del Rey page):
++ *   alts.g(altt).c(alty).b[](tabs).c(aqso).i(aqsl).c(apxo).h[](sections)
++ * plus the very large metadata branches (alts.m, alts.z) that precede it in the log.
++ * The class and field names above come from the device trace. The row internals below
++ * (shelf/row/title messages) were NOT yet visible in that trace and are assumptions;
++ * replace them with the real shapes once the section-level trace is captured.
++ */
++class ArtistCatalogueIntrospectorTest {
++    // ---- observed top-level layout -------------------------------------------------
++    static class alts { Object c; Object d; Object g; List<Object> l; List<Object> m; Object z; }
++    static class altt { Object c; }
++    static class alty { List<Object> b = new ArrayList<>(); }
++    /** Element of alty.b: the trace shows alty.b[].c holds the aqso message. */
++    static class TabWrapper { Object c; }
++    static class aqso { Object i; String e = "tab"; }
++    static class aqsl { Object c; }
++    static class apxo { List<Object> h = new ArrayList<>(); }
++    static class alir { Map<Object, Object> b = new LinkedHashMap<>(); }
++    // ---- assumed shelf/row internals (see class comment) ----------------------------
++    static class Section { Object m; }
++    static class Shelf { Header header = new Header(); List<Object> rows = new ArrayList<>(); }
++    static class Header { String title; String browseId; }
++    static class Row { Endpoint endpoint = new Endpoint(); Text title = new Text(); }
++    static class Endpoint { String videoId; }
++    static class Text { String text; }
++
++    private static Row row(String id, String title) {
++        Row r = new Row(); r.endpoint.videoId = id; r.title.text = title; return r;
++    }
++
++    private static Section shelf(String header, Row... rows) {
++        Shelf s = new Shelf(); s.header.title = header; s.header.browseId = "FEmusic_artist";
++        s.rows.addAll(Arrays.asList(rows));
++        Section sec = new Section(); sec.m = s; return sec;
++    }
++
++    /** Large non-catalogue payloads (entity/metadata) that precede the sections in the real response. */
++    private static List<Object> decoyMetadata() {
++        List<Object> outer = new ArrayList<>();
++        for (int i = 0; i < 400; i++) {
++            List<Object> inner = new ArrayList<>();
++            for (int j = 0; j < 300; j++) inner.add(Integer.valueOf(j));
++            outer.add(inner);
++        }
++        return outer;
++    }
++
++    private static alts response(Section... sections) {
++        alts root = new alts();
++        root.m = decoyMetadata();
++        alir z = new alir(); z.b.put("k", decoyMetadata()); root.z = z;
++        apxo list = new apxo(); list.h.addAll(Arrays.asList(sections));
++        aqsl sl = new aqsl(); sl.c = list;
++        aqso tab = new aqso(); tab.i = sl;
++        TabWrapper w1 = new TabWrapper(); w1.c = tab;
++        TabWrapper w2 = new TabWrapper(); w2.c = new aqso();
++        alty tabs = new alty(); tabs.b.add(w1); tabs.b.add(w2);
++        altt t = new altt(); t.c = tabs; root.g = t;
++        return root;
++    }
++
++    @Test
++    void reachesCatalogueRowsDespiteHugeMetadataBranches() {
++        alts root = response(
++                shelf("Albums", row("MPREb_abc1234", "Norman Fucking Rockwell"), row("MPREb_def5678", "Ultraviolence")),
++                shelf("Singles", row("dQw4w9WgXcQ", "Summertime Sadness")));
++        List<String> titles = ArtistCatalogueIntrospector.extract(root);
++        assertTrue(titles.contains("Norman Fucking Rockwell"), titles.toString());
++        assertTrue(titles.contains("Ultraviolence"), titles.toString());
++        assertTrue(titles.contains("Summertime Sadness"), titles.toString());
++    }
++
++    @Test
++    void doesNotReturnShelfHeadersOrMetadataAsTitles() {
++        alts root = response(shelf("Albums", row("MPREb_abc1234", "Born To Die")));
++        List<String> titles = ArtistCatalogueIntrospector.extract(root);
++        assertFalse(titles.contains("Albums"), titles.toString());
++        assertFalse(titles.contains("FEmusic_artist"), titles.toString());
++        assertEquals(1, titles.size(), titles.toString());
++    }
++
++    @Test
++    void metadataOnlyResponseYieldsNoTitles() {
++        alts root = new alts();
++        root.m = decoyMetadata();
++        assertTrue(ArtistCatalogueIntrospector.extract(root).isEmpty());
++    }
++
++    @Test
++    void locatesSectionsByObservedPath() {
++        alts root = response(shelf("Albums", row("MPREb_abc1234", "Born To Die")), shelf("Singles"));
++        assertEquals(2, ArtistCatalogueIntrospector.locateSections(root).size());
++    }
++
++    @Test
++    void tracerEmitsStructureButNeverContent() {
++        alts root = response(shelf("Albums", row("MPREb_abc1234", "Very Private Title")));
++        String trace = ArtistResponseSchemaTracer.traceSections(ArtistCatalogueIntrospector.locateSections(root));
++        assertFalse(trace.contains("Very Private Title"), trace);
++        assertFalse(trace.contains("MPREb_abc1234"), trace);
++        assertTrue(trace.contains("videoId"), trace);
++    }
++}
+diff --git a/build.gradle.kts b/build.gradle.kts
+index ce22973..523a1b9 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -33,3 +33,11 @@ sourceSets {
+ tasks.test {
+     useJUnitPlatform()
+ }
++
++// Compile the pure-Java extension classes that have no Morphe/Android dependency so their unit
++// tests run in CI. android.util.Log is provided by a stub in android/src/test/java.
++tasks.named<JavaCompile>("compileTestJava") {
++    source(fileTree("morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo") {
++        include("ArtistCatalogueIntrospector.java", "ArtistResponseSchemaTracer.java")
++    })
++}
+diff --git a/docs/ARTIST_RESPONSE_SCHEMA.md b/docs/ARTIST_RESPONSE_SCHEMA.md
+new file mode 100644
+index 0000000..39beb88
+--- /dev/null
++++ b/docs/ARTIST_RESPONSE_SCHEMA.md
+@@ -0,0 +1,40 @@
++# Artist browse response layout — YouTube Music 9.47.53
++
++Source: content-free `SCHEMA` trace captured on device (artist page, 2026-12-12). Names are obfuscated and
++specific to this app version.
++
++## Observed (from the trace)
++
++```
++alts (browse response root)
++├─ c: alwd, d: altm            header/metadata-side messages
++├─ g: altt
++│   └─ c: alty
++│       └─ b[]  (2)            wrappers; each wrapper.c = aqso
++│           └─ c: aqso
++│               └─ i: aqsl
++│                   └─ c: apxo
++│                       └─ h[] (10)   <- sections / shelves; element fields seen: m:amod (9 of 10), aA:anve (1)
++├─ m[] (2), z: alir            very large metadata/entity branches (collections of 364 x 38-324, 826, 5252 elements)
++└─ unknownFields: aiqx         protobuf-lite bookkeeping (also memoizedSerializedSize / memoizedHashCode)
++```
++
++Renderer messages hang off extension maps (`aioe.b`, a `Map` whose values are the renderers), so a renderer's
++type is identified by the map key's descriptor as well as by the value's class.
++
++## Why the previous scan returned 0 titles
++
++The depth-first scan visited `m` and `z` first (commit 44e417f's priority order) and consumed its 100k-node budget
++there: the log shows `nodes=100023 (scan limit reached), strings=40, item-ID branches=0`. It never reached `g`.
++
++## Current extractor
++
++1. `locateSections()` follows `g.c.b[].c.i.c.h[]` and scans each section with its own node budget.
++2. Only if that yields nothing, fall back to the whole-response scan with `g` read first and `m`/`z` last.
++3. Protobuf bookkeeping fields are skipped and each collection is capped at 600 elements.
++
++## Not yet verified
++
++The internals of a section (shelf message, row, title text, ID fields) were beyond the captured trace. The
++`SECTIONS` log lines added alongside this change trace exactly that subtree; use them to replace the
++ID-anchored heuristic inside a section with an exact row/title path.
+diff --git a/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch.java b/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch.java
+index 0a4f1b6..355b25f 100644
+--- a/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch.java
++++ b/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch.java
+@@ -721,8 +721,14 @@ public final class AppleArtistLogoPatch {
+             // Content-free structural trace: class/field names, collection sizes and coarse string shapes only.
+             try {
+                 String schema = ArtistResponseSchemaTracer.trace(capturedResponse);
+-                for (int i = 0; i < schema.length(); i += 3000) {
+-                    Log.i(TAG, "SCHEMA " + schema.substring(i, Math.min(schema.length(), i + 3000)));
++                for (String chunk : ArtistResponseSchemaTracer.chunks(schema, 3000)) {
++                    Log.i(TAG, "SCHEMA " + chunk);
++                }
++                // Deep, content-free trace of just the located browse sections (shelves/rows).
++                String sectionSchema = ArtistResponseSchemaTracer.traceSections(
++                        ArtistCatalogueIntrospector.locateSections(capturedResponse));
++                for (String chunk : ArtistResponseSchemaTracer.chunks(sectionSchema, 3000)) {
++                    Log.i(TAG, "SECTIONS " + chunk);
+                 }
+             } catch (Throwable error) {
+                 Log.w(TAG, "schema trace failed", error);
+diff --git a/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/ArtistCatalogueIntrospector.java b/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/ArtistCatalogueIntrospector.java
+index 84cb914..47e1e74 100644
+--- a/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/ArtistCatalogueIntrospector.java
++++ b/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/ArtistCatalogueIntrospector.java
+@@ -32,6 +32,11 @@ final class ArtistCatalogueIntrospector {
+     // catalogue rows. The previous DFS budget stopped before reaching the item-ID
+     // fields observed in the breadth-first schema trace.
+     private static final int MAX_NODES = 100000;
++    // Per-section budget for the structured pass, and a hard cap on elements read from
++    // any single collection. The captured response contains collections of 800-5000+
++    // metadata elements that are never catalogue rows.
++    private static final int SECTION_NODE_BUDGET = 15000;
++    private static final int MAX_COLLECTION_ELEMENTS = 600;
+     private static final int MAX_DEPTH = 24;
+     private static final int MAX_TITLES = 300;
+     private static final int MAX_TEXTS_PER_NODE = 1024;
+@@ -44,7 +49,23 @@ final class ArtistCatalogueIntrospector {
+     static List<String> extract(Object response) {
+         if (response == null) return Collections.emptyList();
+         State state = new State();
+-        scan(response, 0, state);
++        // Structured pass: scan only the browse sections located by their known protobuf
++        // path, each with its own budget, so metadata branches cannot starve the catalogue.
++        List<Object> sections = locateSections(response);
++        state.sectionsFound = sections.size();
++        for (Object section : sections) {
++            state.limit = state.nodes + SECTION_NODE_BUDGET;
++            scan(section, 1, state);
++        }
++        state.sectionTitles = state.titles.size();
++        if (state.titles.isEmpty()) {
++            // Fallback for pages whose layout differs from the traced one. Root fields are
++            // ordered so the section container is read before metadata-heavy branches.
++            state.fallbackUsed = true;
++            state.visited.clear();
++            state.limit = state.nodes + MAX_NODES;
++            scan(response, 0, state);
++        }
+         StringBuilder sample = new StringBuilder();
+         int shown = 0;
+         for (String title : state.titles) {
+@@ -54,7 +75,9 @@ final class ArtistCatalogueIntrospector {
+                     .append(title.replace("\\n", " ").replace("\\r", " ")).append("\"");
+         }
+         lastDiagnostics = "root=" + response.getClass().getName() + ", fields=" + describeRoot(response)
+-                + ", shape=" + describeShape(response) + ", nodes=" + state.nodes + (state.nodes >= MAX_NODES ? " (scan limit reached)" : "") + ", messages=" + state.generatedMessages
++                + ", shape=" + describeShape(response) + ", nodes=" + state.nodes + (state.nodes >= state.limit ? " (scan limit reached)" : "")
++                + ", sections=" + state.sectionsFound + ", sectionTitles=" + state.sectionTitles
++                + ", fallback=" + state.fallbackUsed + ", messages=" + state.generatedMessages
+                 + ", wrappers=" + state.wrapperObjects + ", inaccessible=" + state.inaccessibleFields
+                 + ", strings=" + state.charSequences + ", ByteStrings=" + state.byteStringsDecoded
+                 + ", item-ID branches=" + state.catalogueIdBranches + ", titles=" + state.titles.size()
+@@ -174,7 +197,7 @@ final class ArtistCatalogueIntrospector {
+     }
+ 
+     private static NodeResult scan(Object value, int depth, State state) {
+-        if (value == null || depth > MAX_DEPTH || state.nodes++ >= MAX_NODES) {
++        if (value == null || depth > MAX_DEPTH || state.nodes++ >= state.limit) {
+             return NodeResult.EMPTY;
+         }
+         if (value instanceof CharSequence) {
+@@ -210,17 +233,19 @@ final class ArtistCatalogueIntrospector {
+                 children.add(keyResult);
+                 children.add(valueResult);
+                 hasItemId |= keyResult.hasItemId || valueResult.hasItemId;
+-                if (state.nodes >= MAX_NODES) break;
++                if (state.nodes >= state.limit) break;
+             }
+         } else if (value instanceof Iterable<?>) {
++            int seenElements = 0;
+             for (Object child : (Iterable<?>) value) {
++                if (seenElements++ >= MAX_COLLECTION_ELEMENTS) break;
+                 NodeResult result = scan(child, depth + 1, state);
+                 children.add(result);
+                 hasItemId |= result.hasItemId;
+-                if (state.nodes >= MAX_NODES) break;
++                if (state.nodes >= state.limit) break;
+             }
+         } else if (value.getClass().isArray()) {
+-            int length = Math.min(Array.getLength(value), MAX_TITLES * 8);
++            int length = Math.min(Array.getLength(value), MAX_COLLECTION_ELEMENTS);
+             for (int i = 0; i < length; i++) {
+                 NodeResult result = scan(Array.get(value, i), depth + 1, state);
+                 children.add(result);
+@@ -244,6 +269,7 @@ final class ArtistCatalogueIntrospector {
+                 }
+                 for (Field field : orderedFields) {
+                     if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive() || field.isSynthetic()) continue;
++                    if (isBookkeepingField(field.getName())) continue;
+                     try {
+                         field.setAccessible(true);
+                         Object child = field.get(value);
+@@ -300,14 +326,76 @@ final class ArtistCatalogueIntrospector {
+     }
+ 
+     private static int rootFieldPriority(String name) {
+-        if ("m".equals(name)) return 0;
+-        if ("z".equals(name)) return 1;
+-        if ("g".equals(name)) return 2;
+-        if ("d".equals(name)) return 3;
+-        if ("c".equals(name)) return 4;
++        // The device trace shows root.g holds the tab/section container, while root.m and
++        // root.z hold very large metadata collections. Read the container first.
++        if ("g".equals(name)) return 0;
++        if ("d".equals(name)) return 1;
++        if ("c".equals(name)) return 2;
++        if ("m".equals(name) || "z".equals(name)) return 20;
+         return 10;
+     }
+ 
++    /** Protobuf-lite bookkeeping that can never hold catalogue content. */
++    private static boolean isBookkeepingField(String name) {
++        return "unknownFields".equals(name) || name.startsWith("memoized");
++    }
++
++    /**
++     * Locates the browse sections (shelves) by their position in the generated protobuf.
++     * Observed in YouTube Music 9.47.53:
++     *   alts.g.c.b[] (tabs) -> .c.i.c.h[] (sections)
++     * Field names are obfuscated and specific to this app version, like the class names this
++     * patch already fingerprints. Returns an empty list when the layout differs.
++     */
++    static List<Object> locateSections(Object root) {
++        List<Object> sections = new ArrayList<>();
++        Object tabs = readPath(root, "g", "c", "b");
++        for (Object tab : elementsOf(tabs)) {
++            Object sectionList = readPath(tab, "c", "i", "c");
++            for (Object section : elementsOf(readPath(sectionList, "h"))) {
++                if (section != null && sections.size() < 64) sections.add(section);
++            }
++        }
++        return sections;
++    }
++
++    private static Object readPath(Object start, String... names) {
++        Object current = start;
++        for (String name : names) {
++            if (current == null) return null;
++            current = readFieldByName(current, name);
++        }
++        return current;
++    }
++
++    private static Object readFieldByName(Object target, String name) {
++        for (Class<?> type = target.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
++            if (isFrameworkType(type)) continue;
++            try {
++                Field field = type.getDeclaredField(name);
++                if (Modifier.isStatic(field.getModifiers())) continue;
++                field.setAccessible(true);
++                return field.get(target);
++            } catch (NoSuchFieldException ignored) {
++                // try the superclass
++            } catch (Throwable ignored) {
++                return null;
++            }
++        }
++        return null;
++    }
++
++    private static List<Object> elementsOf(Object collection) {
++        List<Object> out = new ArrayList<>();
++        if (collection instanceof Iterable<?>) {
++            for (Object element : (Iterable<?>) collection) {
++                if (out.size() >= 256) break;
++                out.add(element);
++            }
++        }
++        return out;
++    }
++
+     private static boolean isGeneratedMessage(Class<?> type) {
+         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+             if ("com.google.protobuf.GeneratedMessageLite".equals(current.getName())
+@@ -396,6 +484,10 @@ final class ArtistCatalogueIntrospector {
+ 
+     private static final class State {
+         int nodes;
++        int limit = MAX_NODES;
++        int sectionsFound;
++        int sectionTitles;
++        boolean fallbackUsed;
+         int generatedMessages;
+         int wrapperObjects;
+         int inaccessibleFields;
+diff --git a/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/ArtistResponseSchemaTracer.java b/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/ArtistResponseSchemaTracer.java
+index 223b766..7f00cce 100644
+--- a/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/ArtistResponseSchemaTracer.java
++++ b/morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo/ArtistResponseSchemaTracer.java
+@@ -4,8 +4,10 @@ import java.lang.reflect.Array;
+ import java.lang.reflect.Field;
+ import java.lang.reflect.Modifier;
+ import java.util.ArrayDeque;
++import java.util.ArrayList;
+ import java.util.IdentityHashMap;
+ import java.util.LinkedHashMap;
++import java.util.List;
+ import java.util.Map;
+ import java.util.regex.Pattern;
+ 
+@@ -39,12 +41,38 @@ final class ArtistResponseSchemaTracer {
+         Item(Object value, String path, int depth) { this.value = value; this.path = path; this.depth = depth; }
+     }
+ 
++    /** Whole-response trace (shallow; kept for orientation). */
+     static String trace(Object root) {
++        return trace(root, "root(" + (root == null ? "null" : root.getClass().getSimpleName()) + ")", MAX_PATHS, MAX_CHARS);
++    }
++
++    /**
++     * Deep trace limited to the located browse sections, so the output budget is spent on shelf,
++     * row and title structure instead of metadata branches.
++     */
++    static String traceSections(List<Object> sections) {
++        if (sections == null || sections.isEmpty()) return "sections: none located";
++        return trace(new ArrayList<Object>(sections), "sections", 260, 16000);
++    }
++
++    /** Splits a trace into logcat-sized chunks on line boundaries. */
++    static List<String> chunks(String text, int max) {
++        List<String> out = new ArrayList<>();
++        StringBuilder cur = new StringBuilder();
++        for (String line : text.split("\n")) {
++            if (cur.length() + line.length() + 1 > max && cur.length() > 0) { out.add(cur.toString()); cur.setLength(0); }
++            cur.append(line).append('\n');
++        }
++        if (cur.length() > 0) out.add(cur.toString());
++        return out;
++    }
++
++    private static String trace(Object root, String rootPath, int maxPaths, int maxChars) {
+         if (root == null) return "schema: null root";
+         Map<String, Stat> stats = new LinkedHashMap<>();
+         IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+         ArrayDeque<Item> queue = new ArrayDeque<>();
+-        queue.add(new Item(root, "root(" + root.getClass().getSimpleName() + ")", 0));
++        queue.add(new Item(root, rootPath, 0));
+         int nodes = 0;
+         while (!queue.isEmpty() && nodes < MAX_NODES) {
+             Item item = queue.poll();
+@@ -58,20 +86,24 @@ final class ArtistResponseSchemaTracer {
+             if (v instanceof Map<?, ?>) {
+                 Map<?, ?> m = (Map<?, ?>) v;
+                 size(stats, item.path + "{map}", "map", m.size());
+-                for (Object e : m.values()) queue.add(new Item(e, item.path + "{map}.v", item.depth + 1));
++                for (Map.Entry<?, ?> e : m.entrySet()) {
++                    keyShape(stats, item.path + "{map}.key", e.getKey());
++                    queue.add(new Item(e.getValue(), elemPath(item.path + "{map}.v", e.getValue()), item.depth + 1));
++                }
+             } else if (v instanceof Iterable<?>) {
+                 int n = 0; String p = item.path + "[]";
+-                for (Object e : (Iterable<?>) v) { n++; if (n <= 400) queue.add(new Item(e, p, item.depth + 1)); }
++                for (Object e : (Iterable<?>) v) { n++; if (n <= 400) queue.add(new Item(e, elemPath(p, e), item.depth + 1)); }
+                 size(stats, p, "list", n);
+             } else if (v.getClass().isArray()) {
+                 int n = Array.getLength(v); String p = item.path + "[]";
+                 size(stats, p, "array", n);
+-                for (int i = 0; i < Math.min(n, 400); i++) queue.add(new Item(Array.get(v, i), p, item.depth + 1));
++                for (int i = 0; i < Math.min(n, 400); i++) { Object e = Array.get(v, i); queue.add(new Item(e, elemPath(p, e), item.depth + 1)); }
+             } else if (!isFramework(v.getClass())) {
+                 for (Class<?> t = v.getClass(); t != null && t != Object.class; t = t.getSuperclass()) {
+                     if (isFramework(t)) continue;
+                     for (Field f : t.getDeclaredFields()) {
+                         if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || f.isSynthetic()) continue;
++                        if (f.getName().equals("unknownFields") || f.getName().startsWith("memoized")) continue;
+                         try {
+                             f.setAccessible(true);
+                             Object c = f.get(v);
+@@ -88,7 +120,7 @@ final class ArtistResponseSchemaTracer {
+                 .append(queue.isEmpty() ? "" : " (budget hit)").append(" paths=").append(stats.size()).append('\n');
+         int shown = 0;
+         for (Map.Entry<String, Stat> e : stats.entrySet()) {
+-            if (shown++ >= MAX_PATHS || out.length() >= MAX_CHARS) { out.append("…truncated\n"); break; }
++            if (shown++ >= maxPaths || out.length() >= maxChars) { out.append("…truncated\n"); break; }
+             Stat s = e.getValue();
+             out.append(e.getKey()).append(" | ").append(s.kind).append(" n=").append(s.count);
+             if (s.maxSize >= 0) out.append(" size=").append(s.minSize).append('-').append(s.maxSize);
+@@ -99,6 +131,39 @@ final class ArtistResponseSchemaTracer {
+         return out.toString();
+     }
+ 
++    /** Heterogeneous lists/maps: name the element class so renderer types are distinguishable. */
++    private static String elemPath(String base, Object e) {
++        if (e == null || e instanceof CharSequence || e instanceof Number || e instanceof Boolean
++                || e instanceof Iterable<?> || e instanceof Map<?, ?> || e.getClass().isArray()
++                || isByteString(e.getClass()) || isFramework(e.getClass())) return base;
++        return base + "<" + e.getClass().getSimpleName() + ">";
++    }
++
++    /**
++     * Extension-map keys identify which renderer a value is. Record the key's class and any int
++     * fields (a generated extension usually stores its protobuf field number there). Structural
++     * numbers only; never content.
++     */
++    private static void keyShape(Map<String, Stat> stats, String path, Object key) {
++        Stat s = stats.computeIfAbsent(path, k -> new Stat());
++        s.kind = "key"; s.count++;
++        if (key == null) { s.shapes.merge("null", 1, Integer::sum); return; }
++        StringBuilder d = new StringBuilder(key.getClass().getSimpleName());
++        if (key instanceof Number) d.append('=').append(key);
++        else if (!(key instanceof CharSequence) && !isFramework(key.getClass())) {
++            int shown = 0;
++            for (Class<?> t = key.getClass(); t != null && t != Object.class && shown < 4; t = t.getSuperclass()) {
++                if (isFramework(t)) continue;
++                for (Field f : t.getDeclaredFields()) {
++                    if (Modifier.isStatic(f.getModifiers()) || f.getType() != int.class || shown >= 4) continue;
++                    try { f.setAccessible(true); d.append('#').append(f.getName()).append('=').append(f.getInt(key)); shown++; }
++                    catch (Throwable ignored) { /* skip */ }
++                }
++            }
++        } else if (key instanceof CharSequence) d.append(":str");
++        s.shapes.merge(d.toString(), 1, Integer::sum);
++    }
++
+     private static String simple(Object c) {
+         if (c instanceof CharSequence) return "str";
+         if (isByteString(c.getClass())) return "bytes";
+-- 
+2.43.0
+
