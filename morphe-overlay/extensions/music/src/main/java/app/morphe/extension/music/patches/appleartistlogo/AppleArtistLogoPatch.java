@@ -332,23 +332,30 @@ public final class AppleArtistLogoPatch {
                 + (presenter == null ? "null" : presenter.getClass().getName()));
     }
 
-    /** Litho render hook: records the component identity and bounded element shape. */
+    /** Litho render hook: records the component identity and bounded element values. */
     public static void safeOnTreeNodeResultLoaded(CharSequence identifier, List<?> elements) {
         try {
-            StringBuilder shape = new StringBuilder();
-            int count = 0;
+            StringBuilder sample = new StringBuilder();
             if (elements != null) {
-                for (Object element : elements) {
-                    if (count++ >= 8) break;
-                    if (shape.length() > 0) shape.append(",");
-                    shape.append(element == null ? "null" : element.getClass().getName());
+                int limit = Math.min(elements.size(), 7);
+                for (int index = 0; index < limit; index++) {
+                    Object element = elements.get(index);
+                    String value;
+                    try {
+                        value = String.valueOf(element);
+                    } catch (Throwable ignored) {
+                        value = element == null ? "null" : element.getClass().getName();
+                    }
+                    if (value.length() > 140) value = value.substring(0, 140) + "…";
+                    if (sample.length() > 0) sample.append(" | ");
+                    sample.append(index).append(":").append(value);
                 }
             }
             String id = identifier == null ? "null" : identifier.toString();
-            if (id.length() > 180) id = id.substring(0, 180);
+            if (id.length() > 220) id = id.substring(0, 220) + "…";
             Log.w(TAG, "DIAG callback=litho-element identifier=" + id
                     + " count=" + (elements == null ? -1 : elements.size())
-                    + " sampleTypes=[" + shape + "]");
+                    + " sample=[" + sample + "]");
         } catch (Throwable error) {
             Log.e(TAG, "Litho element trace failed", error);
         }
