@@ -9,8 +9,8 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.util.inputStreamFromBundledResource
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
-import app.morphe.patches.music.misc.litho.node.treeNodeElementHookPatch
-import app.morphe.patches.shared.misc.litho.node.hookTreeNodeResult
+import app.morphe.patches.shared.misc.litho.node.ComponentPatchFingerprint
+import app.morphe.patches.shared.misc.litho.node.LazilyConvertedElementPatchFingerprint
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -26,14 +26,23 @@ val appleArtistLogoPatch = patch(
     name = "Apple Music artist logos",
     description = "Shows verified transparent Apple Music artist wordmarks on YouTube Music artist pages."
 ) {
-    dependsOn(sharedExtensionPatch, treeNodeElementHookPatch)
+    // Keep this add-on isolated from ConversionContextPatch. Morphe already applies that
+    // shared patch through core features such as Downloads/TextComponent; importing the
+    // stock treeNodeElementHookPatch here duplicates its interface injection.
+    dependsOn(sharedExtensionPatch)
     compatibleWith(APPLE_ARTIST_LOGO_COMPATIBILITY)
 
     execute {
-        // Observe both ordinary and lazily converted Litho nodes. This is independent
-        // of the browse-response callback path and reveals the actual rendered component IDs.
-        hookTreeNodeResult("Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;->safeOnTreeNodeResultLoaded", false)
-        hookTreeNodeResult("Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;->safeOnTreeNodeResultLoaded", true)
+        // Observe both Litho callbacks directly. Do not depend on Morphe's treeNodeElementHookPatch:
+        // that patch pulls in ConversionContextPatch, which is already injected by core patches.
+        ComponentPatchFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p0, p1 }, $EXTENSION_CLASS->safeOnTreeNodeResultLoaded(Ljava/lang/CharSequence;Ljava/util/List;)V"
+        )
+        LazilyConvertedElementPatchFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p0, p1 }, $EXTENSION_CLASS->safeOnTreeNodeResultLoaded(Ljava/lang/CharSequence;Ljava/util/List;)V"
+        )
 
         // Stage the add-on declaration for Morphe's existing Settings patch to merge.
         // Do not depend on settingsPatch here: it is already supplied by the main Morphe
