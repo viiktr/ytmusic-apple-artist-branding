@@ -96,7 +96,8 @@ final class ArtistCatalogueIntrospector {
                 + ", strings=" + state.charSequences + ", ByteStrings=" + state.byteStringsDecoded
                 + ", item-ID branches=" + state.catalogueIdBranches + ", titles=" + state.titles.size()
                 + ", sectionTrace=[" + sectionTrace + "]"
-                + (sample.length() == 0 ? "" : "; sample: " + sample);
+                + (sample.length() == 0 ? "" : "; sample: " + sample)
+                + "; rowShape=" + rowShape(sections);
         Log.i(TAG, "browse scan: " + lastDiagnostics);
         return new ArrayList<>(state.titles);
     }
@@ -497,6 +498,66 @@ final class ArtistCatalogueIntrospector {
         return true;
     }
 
+    private static String rowShape(List<Object> sections) {
+        StringBuilder out = new StringBuilder();
+        int si = 0;
+        for (Object section : sections) {
+            Object model = readFieldByName(section, "m");
+            Object wrappers = model == null ? null : readFieldByName(model, "e");
+            int wi = 0;
+            for (Object wrapper : elementsOf(wrappers)) {
+                Object shelf = readFieldByName(wrapper, "dP");
+                if (shelf == null) continue;
+                if (out.length() > 0) out.append(" | ");
+                out.append("s").append(si).append("w").append(wi).append(":").append(shelf.getClass().getSimpleName());
+                appendShape(out, "d", readFieldByName(shelf, "d"));
+                Object ext = readFieldByName(shelf, "j");
+                if (ext instanceof Map<?, ?>) {
+                    for (Map.Entry<?, ?> e : ((Map<?, ?>) ext).entrySet()) {
+                        out.append(" key=").append(keyShape(e.getKey()));
+                        appendShape(out, "value", e.getValue());
+                    }
+                }
+                wi++;
+                if (out.length() > 5000) return out.toString();
+            }
+            si++;
+        }
+        return out.length() == 0 ? "none" : out.toString();
+    }
+    private static void appendShape(StringBuilder out, String name, Object value) {
+        if (value == null) { out.append(" ").append(name).append("=null"); return; }
+        List<Object> items = elementsOf(value);
+        if (items.isEmpty() && !(value instanceof Iterable<?>) && !value.getClass().isArray()) { out.append(" ").append(name).append("=").append(value.getClass().getSimpleName()); return; }
+        out.append(" ").append(name).append("[").append(items.size()).append("]=");
+        for (int i = 0; i < Math.min(4, items.size()); i++) {
+            Object item = items.get(i);
+            out.append(i == 0 ? "" : ",").append(item == null ? "null" : item.getClass().getSimpleName());
+            if (item != null && !(item instanceof Number) && !(item instanceof CharSequence) && !(item instanceof Iterable<?>) && !item.getClass().isArray()) {
+                out.append("{"); int n = 0;
+                for (Class<?> t = item.getClass(); t != null && t != Object.class && n < 8; t = t.getSuperclass()) {
+                    if (isFrameworkType(t)) continue;
+                    for (Field f : t.getDeclaredFields()) {
+                        if (Modifier.isStatic(f.getModifiers()) || f.isSynthetic() || n >= 8) continue;
+                        if (n++ > 0) out.append(",");
+                        out.append(f.getName()).append(":");
+                        try { f.setAccessible(true); Object v = f.get(item); out.append(v == null ? "null" : v.getClass().getSimpleName()); } catch (Throwable ignored) { out.append("?"); }
+                    }
+                }
+                out.append("}");
+            }
+        }
+    }
+    private static String keyShape(Object key) {
+        if (key == null) return "null";
+        if (key instanceof Number) return key.getClass().getSimpleName() + "#" + key;
+        StringBuilder out = new StringBuilder(key.getClass().getSimpleName()); int n = 0;
+        for (Class<?> t = key.getClass(); t != null && t != Object.class && n < 3; t = t.getSuperclass()) {
+            if (isFrameworkType(t)) continue;
+            for (Field f : t.getDeclaredFields()) if (!Modifier.isStatic(f.getModifiers()) && f.getType() == int.class && n++ < 3) { try { f.setAccessible(true); out.append("#").append(f.getName()).append("=").append(f.getInt(key)); } catch (Throwable ignored) { } }
+        }
+        return out.toString();
+    }
     private static final class State {
         int nodes;
         int limit = MAX_NODES;
