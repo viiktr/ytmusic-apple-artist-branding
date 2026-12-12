@@ -32,8 +32,8 @@ val appleArtistLogoPatch = patch(
     execute {
         // Observe both ordinary and lazily converted Litho nodes. This is independent
         // of the browse-response callback path and reveals the actual rendered component IDs.
-        hookTreeNodeResult("app/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;->safeOnTreeNodeResultLoaded", false)
-        hookTreeNodeResult("app/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;->safeOnTreeNodeResultLoaded", true)
+        hookTreeNodeResult("Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;->safeOnTreeNodeResultLoaded", false)
+        hookTreeNodeResult("Lapp/morphe/extension/music/patches/appleartistlogo/AppleArtistLogoPatch;->safeOnTreeNodeResultLoaded", true)
 
         // Stage the add-on declaration for Morphe's existing Settings patch to merge.
         // Do not depend on settingsPatch here: it is already supplied by the main Morphe
