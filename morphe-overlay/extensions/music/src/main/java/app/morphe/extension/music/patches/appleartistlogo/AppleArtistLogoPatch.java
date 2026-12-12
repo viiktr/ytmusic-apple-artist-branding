@@ -1252,6 +1252,14 @@ public final class AppleArtistLogoPatch {
                 gate = "artist header not captured";
             } else if (lastBoundHeader.generation != generation) {
                 gate = "artist header belongs to another route";
+            } else if (activeBrowseResponse == null || responseGeneration != generation
+                    || !activeBrowseId.equals(responseBrowseId)) {
+                // Artist header factories can run before BrowseController publishes the
+                // parsed response. Do not spend the route's one lookup on an empty
+                // catalogue; onBrowseResponseBound will retry after extraction completes.
+                gate = "waiting for artist browse response";
+            } else if (catalogueExtractionPending) {
+                gate = "waiting for artist catalogue extraction";
             } else if (lookupGeneration == generation) {
                 gate = "lookup already started for route";
             } else {
