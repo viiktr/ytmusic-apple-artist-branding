@@ -32,6 +32,11 @@ final class ArtistCatalogueIntrospector {
     // catalogue rows. The previous DFS budget stopped before reaching the item-ID
     // fields observed in the breadth-first schema trace.
     private static final int MAX_NODES = 100000;
+    // Per-section budget for the structured pass, and a hard cap on elements read from
+    // any single collection. The captured response contains collections of 800-5000+
+    // metadata elements that are never catalogue rows.
+    private static final int SECTION_NODE_BUDGET = 15000;
+    private static final int MAX_COLLECTION_ELEMENTS = 600;
     private static final int MAX_DEPTH = 24;
     private static final int MAX_TITLES = 300;
     private static final int MAX_TEXTS_PER_NODE = 1024;
@@ -44,7 +49,23 @@ final class ArtistCatalogueIntrospector {
     static List<String> extract(Object response) {
         if (response == null) return Collections.emptyList();
         State state = new State();
-        scan(response, 0, state);
+        // Structured pass: scan only the browse sections located by their known protobuf
+        // path, each with its own budget, so metadata branches cannot starve the catalogue.
+        List<Object> sections = locateSections(response);
+        state.sectionsFound = sections.size();
+        for (Object section : sections) {
+            state.limit = state.nodes + SECTION_NODE_BUDGET;
+            scan(section, 1, state);
+        }
+        state.sectionTitles = state.titles.size();
+        if (state.titles.isEmpty()) {
+            // Fallback for pages whose layout differs from the traced one. Root fields are
+            // ordered so the section container is read before metadata-heavy branches.
+            state.fallbackUsed = true;
+            state.visited.clear();
+            state.limit = state.nodes + MAX_NODES;
+            scan(response, 0, state);
+        }
         StringBuilder sample = new StringBuilder();
         int shown = 0;
         for (String title : state.titles) {
@@ -54,7 +75,9 @@ final class ArtistCatalogueIntrospector {
                     .append(title.replace("\\n", " ").replace("\\r", " ")).append("\"");
         }
         lastDiagnostics = "root=" + response.getClass().getName() + ", fields=" + describeRoot(response)
-                + ", shape=" + describeShape(response) + ", nodes=" + state.nodes + (state.nodes >= MAX_NODES ? " (scan limit reached)" : "") + ", messages=" + state.generatedMessages
+                + ", shape=" + describeShape(response) + ", nodes=" + state.nodes + (state.nodes >= state.limit ? " (scan limit reached)" : "")
+                + ", sections=" + state.sectionsFound + ", sectionTitles=" + state.sectionTitles
+                + ", fallback=" + state.fallbackUsed + ", messages=" + state.generatedMessages
                 + ", wrappers=" + state.wrapperObjects + ", inaccessible=" + state.inaccessibleFields
                 + ", strings=" + state.charSequences + ", ByteStrings=" + state.byteStringsDecoded
                 + ", item-ID branches=" + state.catalogueIdBranches + ", titles=" + state.titles.size()
@@ -174,7 +197,7 @@ final class ArtistCatalogueIntrospector {
     }
 
     private static NodeResult scan(Object value, int depth, State state) {
-        if (value == null || depth > MAX_DEPTH || state.nodes++ >= MAX_NODES) {
+        if (value == null || depth > MAX_DEPTH || state.nodes++ >= state.limit) {
             return NodeResult.EMPTY;
         }
         if (value instanceof CharSequence) {
@@ -210,17 +233,19 @@ final class ArtistCatalogueIntrospector {
                 children.add(keyResult);
                 children.add(valueResult);
                 hasItemId |= keyResult.hasItemId || valueResult.hasItemId;
-                if (state.nodes >= MAX_NODES) break;
+                if (state.nodes >= state.limit) break;
             }
         } else if (value instanceof Iterable<?>) {
+            int seenElements = 0;
             for (Object child : (Iterable<?>) value) {
+                if (seenElements++ >= MAX_COLLECTION_ELEMENTS) break;
                 NodeResult result = scan(child, depth + 1, state);
                 children.add(result);
                 hasItemId |= result.hasItemId;
-                if (state.nodes >= MAX_NODES) break;
+                if (state.nodes >= state.limit) break;
             }
         } else if (value.getClass().isArray()) {
-            int length = Math.min(Array.getLength(value), MAX_TITLES * 8);
+            int length = Math.min(Array.getLength(value), MAX_COLLECTION_ELEMENTS);
             for (int i = 0; i < length; i++) {
                 NodeResult result = scan(Array.get(value, i), depth + 1, state);
                 children.add(result);
@@ -244,6 +269,7 @@ final class ArtistCatalogueIntrospector {
                 }
                 for (Field field : orderedFields) {
                     if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive() || field.isSynthetic()) continue;
+                    if (isBookkeepingField(field.getName())) continue;
                     try {
                         field.setAccessible(true);
                         Object child = field.get(value);
@@ -300,12 +326,74 @@ final class ArtistCatalogueIntrospector {
     }
 
     private static int rootFieldPriority(String name) {
-        if ("m".equals(name)) return 0;
-        if ("z".equals(name)) return 1;
-        if ("g".equals(name)) return 2;
-        if ("d".equals(name)) return 3;
-        if ("c".equals(name)) return 4;
+        // The device trace shows root.g holds the tab/section container, while root.m and
+        // root.z hold very large metadata collections. Read the container first.
+        if ("g".equals(name)) return 0;
+        if ("d".equals(name)) return 1;
+        if ("c".equals(name)) return 2;
+        if ("m".equals(name) || "z".equals(name)) return 20;
         return 10;
+    }
+
+    /** Protobuf-lite bookkeeping that can never hold catalogue content. */
+    private static boolean isBookkeepingField(String name) {
+        return "unknownFields".equals(name) || name.startsWith("memoized");
+    }
+
+    /**
+     * Locates the browse sections (shelves) by their position in the generated protobuf.
+     * Observed in YouTube Music 9.47.53:
+     *   alts.g.c.b[] (tabs) -> .c.i.c.h[] (sections)
+     * Field names are obfuscated and specific to this app version, like the class names this
+     * patch already fingerprints. Returns an empty list when the layout differs.
+     */
+    static List<Object> locateSections(Object root) {
+        List<Object> sections = new ArrayList<>();
+        Object tabs = readPath(root, "g", "c", "b");
+        for (Object tab : elementsOf(tabs)) {
+            Object sectionList = readPath(tab, "c", "i", "c");
+            for (Object section : elementsOf(readPath(sectionList, "h"))) {
+                if (section != null && sections.size() < 64) sections.add(section);
+            }
+        }
+        return sections;
+    }
+
+    private static Object readPath(Object start, String... names) {
+        Object current = start;
+        for (String name : names) {
+            if (current == null) return null;
+            current = readFieldByName(current, name);
+        }
+        return current;
+    }
+
+    private static Object readFieldByName(Object target, String name) {
+        for (Class<?> type = target.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            if (isFrameworkType(type)) continue;
+            try {
+                Field field = type.getDeclaredField(name);
+                if (Modifier.isStatic(field.getModifiers())) continue;
+                field.setAccessible(true);
+                return field.get(target);
+            } catch (NoSuchFieldException ignored) {
+                // try the superclass
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static List<Object> elementsOf(Object collection) {
+        List<Object> out = new ArrayList<>();
+        if (collection instanceof Iterable<?>) {
+            for (Object element : (Iterable<?>) collection) {
+                if (out.size() >= 256) break;
+                out.add(element);
+            }
+        }
+        return out;
     }
 
     private static boolean isGeneratedMessage(Class<?> type) {
@@ -396,6 +484,10 @@ final class ArtistCatalogueIntrospector {
 
     private static final class State {
         int nodes;
+        int limit = MAX_NODES;
+        int sectionsFound;
+        int sectionTitles;
+        boolean fallbackUsed;
         int generatedMessages;
         int wrapperObjects;
         int inaccessibleFields;
