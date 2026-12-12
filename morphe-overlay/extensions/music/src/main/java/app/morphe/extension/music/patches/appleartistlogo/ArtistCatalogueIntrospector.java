@@ -53,9 +53,23 @@ final class ArtistCatalogueIntrospector {
         // path, each with its own budget, so metadata branches cannot starve the catalogue.
         List<Object> sections = locateSections(response);
         state.sectionsFound = sections.size();
+        StringBuilder sectionTrace = new StringBuilder();
+        int sectionIndex = 0;
         for (Object section : sections) {
+            int nodesBefore = state.nodes;
+            int idsBefore = state.catalogueIdBranches;
+            int titlesBefore = state.titles.size();
             state.limit = state.nodes + SECTION_NODE_BUDGET;
             scan(section, 1, state);
+            if (sectionTrace.length() < 1500) {
+                if (sectionTrace.length() > 0) sectionTrace.append(" | ");
+                sectionTrace.append("#").append(sectionIndex)
+                        .append(":").append(section == null ? "null" : section.getClass().getSimpleName())
+                        .append(" nodes+").append(state.nodes - nodesBefore)
+                        .append(" ids+").append(state.catalogueIdBranches - idsBefore)
+                        .append(" titles+").append(state.titles.size() - titlesBefore);
+            }
+            sectionIndex++;
         }
         state.sectionTitles = state.titles.size();
         if (state.titles.isEmpty()) {
@@ -81,6 +95,7 @@ final class ArtistCatalogueIntrospector {
                 + ", wrappers=" + state.wrapperObjects + ", inaccessible=" + state.inaccessibleFields
                 + ", strings=" + state.charSequences + ", ByteStrings=" + state.byteStringsDecoded
                 + ", item-ID branches=" + state.catalogueIdBranches + ", titles=" + state.titles.size()
+                + ", sectionTrace=[" + sectionTrace + "]"
                 + (sample.length() == 0 ? "" : "; sample: " + sample);
         Log.i(TAG, "browse scan: " + lastDiagnostics);
         return new ArrayList<>(state.titles);
