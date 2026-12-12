@@ -73,6 +73,7 @@ public final class AppleArtistLogoStatusPreference extends Preference {
                 "Logo display: " + value(preferences, DISPLAY_KEY, "Waiting") + "\\n" +
                 "Catalogue extraction: " + value(preferences, CATALOGUE_KEY, "Not scanned") + "\\n" +
                 "Artist title hierarchy: " + value(preferences, "morphe_apple_artist_logos_progress_titles", "Not scanned") + "\\n" +
+                "Located section schema: " + value(preferences, "morphe_apple_artist_logos_progress_section_schema", "Not captured yet") + "\\n" +
                 "Litho render trace: " + value(preferences, "morphe_apple_artist_logos_progress_litho", "No Litho callbacks captured yet") + "\\n" +
                 "Last diagnostic: " + value(preferences, STATUS_KEY, "Waiting for an artist page.");
     }
