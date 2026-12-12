@@ -359,7 +359,7 @@ public final class AppleArtistLogoPatch {
                     if (value.length() > 90) value = value.substring(0, 90) + "…";
                     if (sample.length() > 0) sample.append(" | ");
                     sample.append(index).append(":").append(type).append("=").append(value)
-                            .append("{").append(describeLithoElement(element)).append("}");
+                            .append("{").append(describeLithoElement(element, id.contains("music_list_item"))).append("}");
                 }
             }
             String event = id + " [count=" + (elements == null ? -1 : elements.size())
@@ -387,38 +387,90 @@ public final class AppleArtistLogoPatch {
         }
     }
 
-    /** Content-free, one-level reflection summary for Litho's lazy component wrappers. */
-    private static String describeLithoElement(Object element) {
-        if (element == null) return "null";
+    /**
+     * Bounded Litho model trace. For music-list components, follow the lazy
+     * wrapper into its backing model and retain short text values so the real
+     * title field can be identified. Other components remain content-free.
+     */
+    private static String describeLithoElement(Object element, boolean includeText) {
         StringBuilder out = new StringBuilder();
-        int fieldsSeen = 0;
-        for (Class<?> type = element.getClass(); type != null && type != Object.class && fieldsSeen < 8;
+        java.util.IdentityHashMap<Object, Boolean> seen = new java.util.IdentityHashMap<>();
+        appendLithoValue(element, "root", 0, includeText, seen, out, new int[]{0});
+        return out.length() == 0 ? "no-instance-fields" : out.toString();
+    }
+
+    private static void appendLithoValue(Object value, String path, int depth, boolean includeText,
+                                         java.util.IdentityHashMap<Object, Boolean> seen,
+                                         StringBuilder out, int[] budget) {
+        if (budget[0] >= 36 || out.length() >= 1800) return;
+        if (value == null) {
+            appendLithoField(out, path + "=null"); budget[0]++; return;
+        }
+        if (value instanceof CharSequence) {
+            CharSequence text = (CharSequence) value;
+            String rendered = includeText ? text.toString().replace("\\n", " ").replace("\\r", " ") : "";
+            if (rendered.length() > 72) rendered = rendered.substring(0, 72) + "…";
+            appendLithoField(out, path + "=str[" + text.length() + "]"
+                    + (includeText && text.length() > 0 ? ":\"" + rendered + "\"" : ""));
+            budget[0]++; return;
+        }
+        if (value instanceof Number || value instanceof Boolean || value instanceof Character
+                || value instanceof Enum<?>) {
+            appendLithoField(out, path + "=" + value.getClass().getSimpleName()); budget[0]++; return;
+        }
+        if (depth >= 4 || seen.put(value, Boolean.TRUE) != null) {
+            appendLithoField(out, path + "=" + value.getClass().getSimpleName()); budget[0]++; return;
+        }
+        if (value instanceof Iterable<?>) {
+            int index = 0;
+            for (Object item : (Iterable<?>) value) {
+                if (index >= 4 || budget[0] >= 36) break;
+                appendLithoValue(item, path + "[" + index + "]", depth + 1, includeText, seen, out, budget);
+                index++;
+            }
+            return;
+        }
+        if (value instanceof Map<?, ?>) {
+            int index = 0;
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+                if (index >= 4 || budget[0] >= 36) break;
+                appendLithoValue(entry.getValue(), path + "{v" + index + "}", depth + 1,
+                        includeText, seen, out, budget);
+                index++;
+            }
+            return;
+        }
+        if (value.getClass().isArray()) {
+            int length = Math.min(java.lang.reflect.Array.getLength(value), 4);
+            for (int i = 0; i < length && budget[0] < 36; i++) {
+                appendLithoValue(java.lang.reflect.Array.get(value, i), path + "[" + i + "]",
+                        depth + 1, includeText, seen, out, budget);
+            }
+            return;
+        }
+        for (Class<?> type = value.getClass(); type != null && type != Object.class && budget[0] < 36;
                 type = type.getSuperclass()) {
-            if (type.getName().startsWith("java.")) continue;
+            if (type.getName().startsWith("java.") || type.getName().startsWith("android.")) continue;
             for (Field field : type.getDeclaredFields()) {
-                if (fieldsSeen >= 8) break;
+                if (budget[0] >= 36 || out.length() >= 1800) break;
                 if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
                 try {
                     field.setAccessible(true);
-                    Object value = field.get(element);
-                    if (out.length() > 0) out.append(",");
-                    out.append(field.getName()).append(":");
-                    if (value == null) out.append("null");
-                    else if (value instanceof CharSequence) out.append("str[").append(((CharSequence) value).length()).append("]");
-                    else if (value instanceof List<?>) out.append("list[").append(((List<?>) value).size()).append("]");
-                    else if (value instanceof Map<?, ?>) out.append("map[").append(((Map<?, ?>) value).size()).append("]");
-                    else if (value.getClass().isArray()) out.append("array[").append(java.lang.reflect.Array.getLength(value)).append("]");
-                    else if (value instanceof Number || value instanceof Boolean || value instanceof Character) out.append(value.getClass().getSimpleName());
-                    else out.append(value.getClass().getSimpleName());
-                    fieldsSeen++;
+                    Object child = field.get(value);
+                    appendLithoValue(child, path + "." + field.getName(), depth + 1,
+                            includeText, seen, out, budget);
                 } catch (Throwable ignored) {
-                    if (out.length() > 0) out.append(",");
-                    out.append(field.getName()).append(":inaccessible");
-                    fieldsSeen++;
+                    appendLithoField(out, path + "." + field.getName() + "=inaccessible");
+                    budget[0]++;
                 }
             }
         }
-        return out.length() == 0 ? "no-instance-fields" : out.toString();
+    }
+
+    private static void appendLithoField(StringBuilder out, String field) {
+        if (out.length() > 0) out.append(",");
+        if (out.length() + field.length() > 1800) return;
+        out.append(field);
     }
 
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
