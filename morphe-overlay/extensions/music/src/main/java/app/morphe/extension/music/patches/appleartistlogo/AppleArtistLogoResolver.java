@@ -18,6 +18,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
+ * Restored pre-BitChord resolver: unique exact Apple artist-name matches remain
+ * eligible without catalogue extraction; ambiguous names still require evidence.
  * Resolves an artist wordmark from Apple's public artist page.
  *
  * Call from a background thread. This class deliberately does not own UI or
