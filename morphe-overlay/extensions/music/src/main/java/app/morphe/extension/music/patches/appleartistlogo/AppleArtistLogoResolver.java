@@ -272,8 +272,8 @@ public final class AppleArtistLogoResolver {
             lastDiagnostic = "Apple artistLogo.dictionary has invalid dimensions";
             return null;
         }
-        String image = template.replace("{w}", "1200")
-                .replace("{h}", String.valueOf(Math.max(1, (int) (1200f * height / width))))
+        String image = template.replace("{w}", "1000")
+                .replace("{h}", String.valueOf(Math.max(1, (int) (1000L * height / width))))
                 .replace("{c}", "bb").replace("{f}", "png");
         return new Result(String.valueOf(id), page, image, (float) width / height);
     }
@@ -305,7 +305,7 @@ public final class AppleArtistLogoResolver {
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
         connection.setReadTimeout(READ_TIMEOUT_MS);
         connection.setRequestProperty("User-Agent",
-                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36");
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141.0 Safari/537.36");
         connection.setRequestProperty("Accept", "application/json,text/html,*/*");
         try {
             int status = connection.getResponseCode();
