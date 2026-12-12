@@ -33,3 +33,11 @@ sourceSets {
 tasks.test {
     useJUnitPlatform()
 }
+
+// Compile the pure-Java extension classes that have no Morphe/Android dependency so their unit
+// tests run in CI. android.util.Log is provided by a stub in android/src/test/java.
+tasks.named<JavaCompile>("compileTestJava") {
+    source(fileTree("morphe-overlay/extensions/music/src/main/java/app/morphe/extension/music/patches/appleartistlogo") {
+        include("ArtistCatalogueIntrospector.java", "ArtistResponseSchemaTracer.java")
+    })
+}
