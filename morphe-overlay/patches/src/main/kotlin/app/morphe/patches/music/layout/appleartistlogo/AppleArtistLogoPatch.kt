@@ -102,16 +102,6 @@ val appleArtistLogoPatch = patch(
                         "$EXTENSION_CLASS->safeTraceBrowseCallbackEntered(Ljava/lang/Object;)V"
                 )
 
-                // The entry insertion shifts the matched response assignment by one instruction.
-                val index = fingerprint.instructionMatches.single().index + 1
-                val instruction = getInstruction(index) as TwoRegisterInstruction
-                val register = instruction.registerA
-                addInstruction(
-                    index + 1,
-                    "invoke-static/range { v$register .. v$register }, " +
-                        "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
-                )
-
                 // Trace every normal return as well. This tells us whether this synthetic
                 // dispatcher completed and which result object it returned, even when the
                 // response-field assignment fingerprint did not match the executed branch.
@@ -158,6 +148,27 @@ val appleArtistLogoPatch = patch(
                     index,
                     "invoke-static/range { p0 .. p0 }, " +
                         "$EXTENSION_CLASS->safeTraceArtistFactoryReturned(Ljava/lang/Object;)V"
+                )
+            }
+        }
+
+        // Capture every fully initialized Lwed wrapper around an Lalts browse response.
+        // This is a broader, exact-binary hook than the BrowseController synthetic dispatcher:
+        // it also catches wrappers created through alternate response paths.
+        BrowseResponseWrapperConstructorFingerprint.method.apply {
+            val returnIndices = implementation!!.instructions
+                .mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode == Opcode.RETURN_VOID) index else null
+                }
+                .sortedDescending()
+            check(returnIndices.isNotEmpty()) {
+                "Browse response wrapper constructor has no RETURN_VOID exit to hook"
+            }
+            returnIndices.forEach { index ->
+                addInstruction(
+                    index,
+                    "invoke-static/range { p0 .. p0 }, " +
+                        "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
                 )
             }
         }
