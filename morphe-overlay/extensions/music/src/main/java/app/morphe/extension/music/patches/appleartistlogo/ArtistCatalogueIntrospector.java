@@ -269,12 +269,27 @@ final class ArtistCatalogueIntrospector {
         if (text.length() < 2 || text.length() > 120) return false;
         if (text.startsWith("UC") || text.startsWith("http://") || text.startsWith("https://")) return false;
         if (text.matches("[A-Za-z0-9_-]{11}")) return false;
+        if (text.contains("\n") || text.contains("\r")) return false;
+
         String lower = text.toLowerCase(java.util.Locale.ROOT);
         String[] labels = {"play all", "shuffle", "radio", "subscribe", "subscribed",
                 "videos", "albums", "singles", "related artists", "popular", "latest release",
-                "music videos", "more from"};
+                "music videos", "more from", "musicpremium", "browseidprefix",
+                "femusichome", "browseid", "music home", "home music"};
         for (String label : labels) if (lower.equals(label)) return false;
-        return !text.contains("\n") && !text.contains("\r");
+
+        // Obfuscated browse wrappers expose internal keys and enum-like values
+        // beside renderer text. These are overwhelmingly compact identifiers:
+        // lower-case concatenations, camelCase keys, and mixed-case tokens such
+        // as "HayaAO". Keep genuine one-word display titles (e.g. "Ride") but
+        // reject identifier-shaped scalar metadata.
+        if (!text.matches(".*[\\s].*")) {
+            if (text.matches("[a-z][a-z0-9_-]*")) return false;
+            if (text.matches("[a-z]+[A-Z][A-Za-z0-9]*")) return false;
+            if (text.matches(".*[A-Z]{2,}.*")) return false;
+            if (!text.matches("[A-Z][a-z]+(?:['’][A-Z]?[a-z]+)?")) return false;
+        }
+        return true;
     }
 
     private static final class State {
