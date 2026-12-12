@@ -102,9 +102,21 @@ val appleArtistLogoPatch = patch(
                         "$EXTENSION_CLASS->safeTraceBrowseCallbackEntered(Ljava/lang/Object;)V"
                 )
 
+                // Capture the value at the exact BrowseModel.response assignment.
+                // The callback dispatcher is multi-purpose: entry/return tracing alone
+                // does not expose the response on the branch that stores it. The original
+                // field-write index shifts by one after the entry hook above.
+                val responseAssignmentIndex = fingerprint.instructionMatches.single().index + 1
+                val responseAssignment = getInstruction(responseAssignmentIndex) as TwoRegisterInstruction
+                val responseRegister = responseAssignment.registerA
+                addInstruction(
+                    responseAssignmentIndex + 1,
+                    "invoke-static/range { v$responseRegister .. v$responseRegister }, " +
+                        "$EXTENSION_CLASS->safeOnBrowseResponseBound(Ljava/lang/Object;)V"
+                )
+
                 // Trace every normal return as well. This tells us whether this synthetic
-                // dispatcher completed and which result object it returned, even when the
-                // response-field assignment fingerprint did not match the executed branch.
+                // dispatcher completed and which result object it returned.
                 val returnIndices = implementation!!.instructions
                     .mapIndexedNotNull { returnIndex, item ->
                         if (item.opcode == Opcode.RETURN_OBJECT) returnIndex else null
