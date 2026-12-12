@@ -136,6 +136,9 @@ jobs:
           keep_dirs = [
               root / "music/layout/appleartistlogo",
               root / "music/misc/extension",
+              root / "music/misc/litho/node",
+              root / "shared/misc/litho/node",
+              root / "shared/misc/litho/context",
           ]
           removed = 0
           for path in root.rglob("*.kt"):
