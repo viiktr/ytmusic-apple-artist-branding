@@ -48,7 +48,7 @@ final class ArtistCatalogueIntrospector {
             sample.append("[len=").append(title.length()).append("] \"")
                     .append(title.replace("\\n", " ").replace("\\r", " ")).append("\"");
         }
-        lastDiagnostics = "root=" + response.getClass().getName()
+        lastDiagnostics = "root=" + response.getClass().getName() + ", fields=" + describeRoot(response)
                 + ", nodes=" + state.nodes + (state.nodes >= MAX_NODES ? " (scan limit reached)" : "") + ", messages=" + state.generatedMessages
                 + ", wrappers=" + state.wrapperObjects + ", inaccessible=" + state.inaccessibleFields
                 + ", strings=" + state.charSequences + ", ByteStrings=" + state.byteStringsDecoded
@@ -56,6 +56,38 @@ final class ArtistCatalogueIntrospector {
                 + (sample.length() == 0 ? "" : "; sample: " + sample);
         Log.i(TAG, "browse scan: " + lastDiagnostics);
         return new ArrayList<>(state.titles);
+    }
+
+    /** A compact root-field map helps identify the obfuscated response container. */
+    private static String describeRoot(Object root) {
+        StringBuilder out = new StringBuilder("[");
+        int shown = 0;
+        for (Class<?> type = root.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                if (shown++ >= 10) return out.append("…]").toString();
+                if (out.length() > 1) out.append(",");
+                out.append(field.getName()).append(":");
+                try {
+                    field.setAccessible(true);
+                    Object child = field.get(root);
+                    if (child == null) out.append("null");
+                    else {
+                        out.append(child.getClass().getSimpleName());
+                        if (child instanceof java.util.Collection<?>) {
+                            out.append("(").append(((java.util.Collection<?>) child).size()).append(")");
+                        } else if (child instanceof Map<?, ?>) {
+                            out.append("(").append(((Map<?, ?>) child).size()).append(")");
+                        } else if (child.getClass().isArray()) {
+                            out.append("(").append(Array.getLength(child)).append(")");
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    out.append("?");
+                }
+            }
+        }
+        return out.append("]").toString();
     }
 
     private static NodeResult scan(Object value, int depth, State state) {
