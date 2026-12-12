@@ -1751,9 +1751,9 @@ public final class AppleArtistLogoPatch {
             return;
         }
 
-        boolean posted = host.post(() -> {
-            if (isArtistLogosEnabled()
-                    && isCurrentBinding(target.browseId, target.generation, host, title)
+        boolean posted = host.postOnAnimation(() -> host.postOnAnimation(() -> {
+            if (isArtistLogosEnabled() && host.isAttachedToWindow()
+                    && title.isAttachedToWindow() && isCurrentBinding(target.browseId, target.generation, host, title)
                     && title.getParent() != null) {
                 renderLogo(target, title, bitmap);
                 return;
@@ -1779,7 +1779,7 @@ public final class AppleArtistLogoPatch {
                 // attach callback will retry from the decoded-bitmap cache.
                 releaseLookup(target.generation);
             }
-        });
+        }));
         if (!posted) {
             // The host is no longer able to accept UI work. Keep the decoded
             // bitmap cached and wait for the next presenter bind/attach.
