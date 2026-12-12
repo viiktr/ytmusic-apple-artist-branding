@@ -126,8 +126,17 @@ final class ArtistCatalogueIntrospector {
                         if (readable != null) {
                             String text = readable.trim();
                             if (!text.isEmpty()) {
-                                if (CATALOGUE_ITEM_ID.matcher(text).matches()) { hasItemId = true; state.catalogueIdBranches++; }
-                                else if (localStrings.size() < MAX_TEXTS_PER_NODE) localStrings.add(text);
+                                // Protobuf renderers commonly store both videoId and title
+                                // as scalar fields on the same row message. Treating every
+                                // scalar as a plain string loses the ID evidence before the
+                                // row is evaluated, because scalar fields are not traversed
+                                // as child objects.
+                                if (CATALOGUE_ITEM_ID.matcher(text).matches()) {
+                                    hasItemId = true;
+                                    state.catalogueIdBranches++;
+                                } else if (localStrings.size() < MAX_TEXTS_PER_NODE) {
+                                    localStrings.add(text);
+                                }
                             }
                         } else if (child != null) {
                             NodeResult result = scan(child, depth + 1, state);
