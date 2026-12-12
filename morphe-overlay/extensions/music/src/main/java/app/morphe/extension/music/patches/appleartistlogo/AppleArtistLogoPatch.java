@@ -332,30 +332,55 @@ public final class AppleArtistLogoPatch {
                 + (presenter == null ? "null" : presenter.getClass().getName()));
     }
 
-    /** Litho render hook: records the component identity and bounded element values. */
+    private static final Object LITHO_TRACE_LOCK = new Object();
+    private static final LinkedHashMap<String, String> RECENT_LITHO_EVENTS = new LinkedHashMap<>();
+    private static final String LITHO_TRACE_KEY = "morphe_apple_artist_logos_progress_litho";
+
+    /**
+     * Litho render hook. Persist a bounded, de-duplicated component trace so it
+     * can be copied from Appearance without requiring logcat/ADB.
+     */
     public static void safeOnTreeNodeResultLoaded(CharSequence identifier, List<?> elements) {
         try {
+            String id = identifier == null ? "null" : identifier.toString();
+            if (id.length() > 180) id = id.substring(0, 180) + "…";
             StringBuilder sample = new StringBuilder();
             if (elements != null) {
-                int limit = Math.min(elements.size(), 7);
+                int limit = Math.min(elements.size(), 4);
                 for (int index = 0; index < limit; index++) {
                     Object element = elements.get(index);
+                    String type = element == null ? "null" : element.getClass().getSimpleName();
                     String value;
                     try {
                         value = String.valueOf(element);
                     } catch (Throwable ignored) {
-                        value = element == null ? "null" : element.getClass().getName();
+                        value = type;
                     }
-                    if (value.length() > 140) value = value.substring(0, 140) + "…";
+                    if (value.length() > 90) value = value.substring(0, 90) + "…";
                     if (sample.length() > 0) sample.append(" | ");
-                    sample.append(index).append(":").append(value);
+                    sample.append(index).append(":").append(type).append("=").append(value);
                 }
             }
-            String id = identifier == null ? "null" : identifier.toString();
-            if (id.length() > 220) id = id.substring(0, 220) + "…";
-            Log.w(TAG, "DIAG callback=litho-element identifier=" + id
-                    + " count=" + (elements == null ? -1 : elements.size())
-                    + " sample=[" + sample + "]");
+            String event = id + " [count=" + (elements == null ? -1 : elements.size())
+                    + "] [" + sample + "]";
+            String key = id + "#" + (elements == null ? -1 : elements.size());
+            synchronized (LITHO_TRACE_LOCK) {
+                RECENT_LITHO_EVENTS.remove(key);
+                RECENT_LITHO_EVENTS.put(key, event);
+                while (RECENT_LITHO_EVENTS.size() > 16) {
+                    RECENT_LITHO_EVENTS.remove(RECENT_LITHO_EVENTS.keySet().iterator().next());
+                }
+                StringBuilder report = new StringBuilder();
+                for (String line : RECENT_LITHO_EVENTS.values()) {
+                    if (report.length() > 0) report.append("\\n");
+                    report.append(line);
+                }
+                if (report.length() > 5200) {
+                    report.delete(0, report.length() - 5200);
+                }
+                setProgress(LITHO_TRACE_KEY, report.toString());
+            }
+            Log.w(TAG, "DIAG callback=litho-element " + event);
         } catch (Throwable error) {
             Log.e(TAG, "Litho element trace failed", error);
         }
