@@ -6,9 +6,5 @@
             android:defaultValue="true"
             android:title="Apple Music artist logos"
             android:summary="Show Apple Music artist wordmarks on artist pages." />
-        <app.morphe.extension.music.settings.preference.AppleArtistLogoStatusPreference
-            android:key="morphe_apple_artist_logos_status"
-            android:title="Artist logo development status"
-            android:summary="Waiting for an artist page." />
     </screen>
 </morphe-add-on-preferences>
