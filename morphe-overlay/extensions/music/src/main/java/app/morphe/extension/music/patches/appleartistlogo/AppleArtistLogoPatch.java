@@ -781,6 +781,10 @@ public final class AppleArtistLogoPatch {
                 // Deep, content-free trace of just the located browse sections (shelves/rows).
                 String sectionSchema = ArtistResponseSchemaTracer.traceSections(
                         ArtistCatalogueIntrospector.locateSections(capturedResponse));
+                if (sectionSchema.length() > 14000) {
+                    sectionSchema = sectionSchema.substring(0, 14000) + "\\n…[truncated]";
+                }
+                setProgress("morphe_apple_artist_logos_progress_section_schema", sectionSchema);
                 for (String chunk : ArtistResponseSchemaTracer.chunks(sectionSchema, 3000)) {
                     Log.i(TAG, "SECTIONS " + chunk);
                 }
