@@ -26,7 +26,10 @@ import java.util.regex.Pattern;
 final class ArtistCatalogueIntrospector {
     private static final String TAG = "AppleArtistLogo";
     private static final Pattern CATALOGUE_ITEM_ID = Pattern.compile("(?:[A-Za-z0-9_-]{11}|MPRE[A-Za-z0-9_-]{4,})");
-    private static final int MAX_NODES = 30000;
+    // The captured artist response has a large continuation/metadata subtree before its
+    // catalogue rows. The previous DFS budget stopped before reaching the item-ID
+    // fields observed in the breadth-first schema trace.
+    private static final int MAX_NODES = 100000;
     private static final int MAX_DEPTH = 24;
     private static final int MAX_TITLES = 300;
     private static final int MAX_TEXTS_PER_NODE = 1024;
