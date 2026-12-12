@@ -121,7 +121,8 @@ public final class AppleArtistLogoResolver {
 
             if (matchedArtistId == -1) {
                 lastDiagnostic = "No Apple artist candidate passed catalogue verification; exact-name matches="
-                        + exactMatches.size() + ", YouTube catalogue titles=" + catalogueTitles.size();
+                        + exactMatches.size() + ", YouTube catalogue titles=" + catalogueTitles.size()
+                        + "; " + lastCatalogueDiagnostic;
                 Log.w(TAG, lastDiagnostic);
                 return null;
             }
@@ -155,6 +156,33 @@ public final class AppleArtistLogoResolver {
         }
     }
 
+    private volatile String lastCatalogueDiagnostic = "catalogue comparison not run";
+
+    private static String sampleTitles(List<String> values) {
+        if (values == null || values.isEmpty()) return "[]";
+        StringBuilder out = new StringBuilder("[");
+        int count = 0;
+        for (String value : values) {
+            if (count++ >= 4) break;
+            if (out.length() > 1) out.append(" | ");
+            String safe = value == null ? "" : value.replace('\n', ' ').replace('\r', ' ').trim();
+            if (safe.length() > 42) safe = safe.substring(0, 42) + "…";
+            out.append(safe);
+        }
+        return out.append("]").toString();
+    }
+
+    private static String sampleKeys(java.util.Set<String> values) {
+        StringBuilder out = new StringBuilder("[");
+        int count = 0;
+        for (String value : values) {
+            if (count++ >= 5) break;
+            if (out.length() > 1) out.append(",");
+            out.append(value.length() > 30 ? value.substring(0, 30) + "…" : value);
+        }
+        return out.append("]").toString();
+    }
+
     private boolean sharesCatalogueTitle(long artistId, List<String> youtubeTitles) throws Exception {
         String url = "https://itunes.apple.com/lookup?id=" + artistId + "&entity=song&limit=200";
         JSONObject response = new JSONObject(get(url));
@@ -165,20 +193,31 @@ public final class AppleArtistLogoResolver {
         }
 
         java.util.Set<String> known = AppleCatalogueMatcher.keys(youtubeTitles);
-        if (known.isEmpty()) return false;
+        if (known.isEmpty()) {
+            lastCatalogueDiagnostic = "no usable normalized YouTube title keys; sample="
+                    + sampleTitles(youtubeTitles);
+            return false;
+        }
+        java.util.Set<String> appleKeys = new java.util.LinkedHashSet<>();
         for (int i = 0; i < results.length(); i++) {
             JSONObject item = results.optJSONObject(i);
             if (item == null) continue;
             String track = AppleCatalogueMatcher.titleKey(item.optString("trackName"));
             String collection = AppleCatalogueMatcher.titleKey(item.optString("collectionName"));
+            if (track != null) appleKeys.add(track);
+            if (collection != null) appleKeys.add(collection);
             if ((track != null && known.contains(track))
                     || (collection != null && known.contains(collection))) {
+                lastCatalogueDiagnostic = "overlap confirmed; Apple items=" + results.length();
                 Log.i(TAG, "Apple catalogue overlap confirmed");
                 return true;
             }
         }
-        Log.i(TAG, "Apple catalogue overlap not found; appleItems=" + results.length()
-                + ", youtubeTitles=" + known.size());
+        lastCatalogueDiagnostic = "Apple items=" + results.length()
+                + "; YT keys=" + sampleKeys(known)
+                + "; Apple keys=" + sampleKeys(appleKeys)
+                + "; YT raw=" + sampleTitles(youtubeTitles);
+        Log.i(TAG, "Apple catalogue overlap not found; " + lastCatalogueDiagnostic);
         return false;
     }
 
