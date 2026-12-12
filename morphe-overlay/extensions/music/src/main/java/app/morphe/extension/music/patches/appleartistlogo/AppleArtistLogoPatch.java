@@ -1890,7 +1890,7 @@ public final class AppleArtistLogoPatch {
      * parent as the overlay host. The wordmark and artwork therefore share
      * the same scrolling/collapsing coordinate space.
      */
-    private static HeroImageAnchor findHeroImageAnchor(ViewGroup host) {
+    private static HeroImageAnchor findHeroImageAnchor(ViewGroup host, View title) {
         View preferred = activeHeroArtwork == null ? null : activeHeroArtwork.get();
         if (preferred != null && preferred instanceof ImageView
                 && preferred.isAttachedToWindow()
@@ -1912,24 +1912,35 @@ public final class AppleArtistLogoPatch {
         ArrayList<View> pending = new ArrayList<>();
         pending.add(host);
         View bestImage = null;
-        long bestArea = 0L;
+        long bestScore = Long.MAX_VALUE;
+        Rect titleBounds = new Rect(0, 0, title.getWidth(), title.getHeight());
+        host.offsetDescendantRectToMyCoords(title, titleBounds);
+        int titleCenterY = titleBounds.centerY();
+        int maxTitleDistance = Math.max(title.getHeight() * 3, host.getHeight() / 5);
         for (int index = 0; index < pending.size() && index < 600; index++) {
             View view = pending.get(index);
             if (view instanceof ImageView && view != host
                     && view.isAttachedToWindow()
                     && view.getVisibility() == View.VISIBLE && view.getAlpha() > 0.01f
                     && view.getWidth() > host.getWidth() / 3
-                    && view.getHeight() > host.getHeight() / 4
+                    && view.getHeight() > host.getHeight() / 5
                     && view.getParent() instanceof ViewGroup && isDescendantOf(view, host)) {
                 Rect visible = new Rect();
-                if (view.getGlobalVisibleRect(visible)
+                Rect candidateBounds = new Rect(0, 0, view.getWidth(), view.getHeight());
+                host.offsetDescendantRectToMyCoords(view, candidateBounds);
+                int verticalDistance = Math.max(0,
+                        Math.max(candidateBounds.top - titleBounds.bottom,
+                                titleBounds.top - candidateBounds.bottom));
+                if (verticalDistance <= maxTitleDistance
+                        && view.getGlobalVisibleRect(visible)
                         && visible.width() > 0 && visible.height() > 0
                         && visible.width() > host.getWidth() / 3
-                        && visible.height() > host.getHeight() / 4) {
-                    long area = (long) visible.width() * (long) visible.height();
-                    if (area > bestArea) {
+                        && visible.height() > host.getHeight() / 5) {
+                    long score = (long) verticalDistance * 100000L
+                            + Math.abs(candidateBounds.centerY() - titleCenterY);
+                    if (score < bestScore) {
                         bestImage = view;
-                        bestArea = area;
+                        bestScore = score;
                     }
                 }
             }
@@ -1991,7 +2002,7 @@ public final class AppleArtistLogoPatch {
                 return;
             }
 
-            HeroImageAnchor anchor = findHeroImageAnchor(heroHost);
+            HeroImageAnchor anchor = findHeroImageAnchor(heroHost, title);
             if (anchor.artwork == null || anchor.bounds.width() <= 0 || anchor.bounds.height() <= 0) {
                 setDiagnosticStatus("Logo ready, but waiting for the actual hero artwork view; artist text remains visible.");
                 setProgress(DISPLAY_KEY, "Waiting for hero artwork anchor");
@@ -2048,6 +2059,7 @@ public final class AppleArtistLogoPatch {
             // YTM can keep multiple title TextViews alive in a reused header.
             // Hide every exact artist-name copy, not just the first visible match.
             setArtistTitleVisibility(heroHost, header.artistName, View.INVISIBLE);
+            setCompactToolbarArtistTitleVisibility(heroHost, header.artistName, View.INVISIBLE);
 
             activeLogoView = new WeakReference<>(image);
             activeLogoTitle = new WeakReference<>(title);
@@ -2095,8 +2107,47 @@ public final class AppleArtistLogoPatch {
             if (!isCurrentBinding(header.browseId, header.generation, host, presenterTitle)) return;
             if (presenterTitle != null) presenterTitle.setVisibility(View.VISIBLE);
             setArtistTitleVisibility(host, header.artistName, View.VISIBLE);
+            setCompactToolbarArtistTitleVisibility(host, header.artistName, View.VISIBLE);
         };
         if (!host.post(restore)) restore.run();
+    }
+
+    /**
+     * YTM's compact collapsing-toolbar title is outside the hero presenter host.
+     * Hide only an exact artist-name match in the narrow top app-bar band; this
+     * avoids touching same-named labels in shelves, tabs, or the mini-player.
+     */
+    private static void setCompactToolbarArtistTitleVisibility(
+            View heroHost, String artistName, int visibility) {
+        if (heroHost == null || artistName == null || artistName.trim().isEmpty()) return;
+        View root = heroHost.getRootView();
+        Rect hostRect = new Rect();
+        heroHost.getGlobalVisibleRect(hostRect);
+        if (hostRect.isEmpty()) return;
+        int band = Math.round(160f * heroHost.getResources().getDisplayMetrics().density);
+        int topLimit = hostRect.top + band;
+        ArrayList<View> pending = new ArrayList<>();
+        pending.add(root);
+        for (int index = 0; index < pending.size() && index < 900; index++) {
+            View view = pending.get(index);
+            if (view instanceof TextView && !isDescendantOf(view, heroHost)) {
+                CharSequence text = ((TextView) view).getText();
+                Rect bounds = new Rect();
+                if (text != null && artistName.equals(text.toString().trim())
+                        && view.getVisibility() == View.VISIBLE
+                        && view.getGlobalVisibleRect(bounds)
+                        && bounds.width() > 0 && bounds.height() > 0
+                        && bounds.top <= topLimit && bounds.bottom >= hostRect.top - band) {
+                    view.setVisibility(visibility);
+                }
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int child = 0; child < group.getChildCount() && pending.size() < 900; child++) {
+                    pending.add(group.getChildAt(child));
+                }
+            }
+        }
     }
 
     private static void setArtistTitleVisibility(View root, String artistName, int visibility) {
@@ -2144,7 +2195,10 @@ public final class AppleArtistLogoPatch {
                 View currentHost = activeLogoHost == null ? null : activeLogoHost.get();
                 boolean ownedByCurrentLogo = currentImage != null && currentHost == host
                         && artistName.equals(activeLogoArtistName);
-                if (!ownedByCurrentLogo) setArtistTitleVisibility(host, artistName, View.VISIBLE);
+                if (!ownedByCurrentLogo) {
+                    setArtistTitleVisibility(host, artistName, View.VISIBLE);
+                    setCompactToolbarArtistTitleVisibility(host, artistName, View.VISIBLE);
+                }
             } else if (title != null) {
                 title.setVisibility(View.VISIBLE);
             }
