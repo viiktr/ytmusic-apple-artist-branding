@@ -358,7 +358,8 @@ public final class AppleArtistLogoPatch {
                     }
                     if (value.length() > 90) value = value.substring(0, 90) + "…";
                     if (sample.length() > 0) sample.append(" | ");
-                    sample.append(index).append(":").append(type).append("=").append(value);
+                    sample.append(index).append(":").append(type).append("=").append(value)
+                            .append("{").append(describeLithoElement(element)).append("}");
                 }
             }
             String event = id + " [count=" + (elements == null ? -1 : elements.size())
@@ -384,6 +385,40 @@ public final class AppleArtistLogoPatch {
         } catch (Throwable error) {
             Log.e(TAG, "Litho element trace failed", error);
         }
+    }
+
+    /** Content-free, one-level reflection summary for Litho's lazy component wrappers. */
+    private static String describeLithoElement(Object element) {
+        if (element == null) return "null";
+        StringBuilder out = new StringBuilder();
+        int fieldsSeen = 0;
+        for (Class<?> type = element.getClass(); type != null && type != Object.class && fieldsSeen < 8;
+                type = type.getSuperclass()) {
+            if (type.getName().startsWith("java.")) continue;
+            for (Field field : type.getDeclaredFields()) {
+                if (fieldsSeen >= 8) break;
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(element);
+                    if (out.length() > 0) out.append(",");
+                    out.append(field.getName()).append(":");
+                    if (value == null) out.append("null");
+                    else if (value instanceof CharSequence) out.append("str[").append(((CharSequence) value).length()).append("]");
+                    else if (value instanceof List<?>) out.append("list[").append(((List<?>) value).size()).append("]");
+                    else if (value instanceof Map<?, ?>) out.append("map[").append(((Map<?, ?>) value).size()).append("]");
+                    else if (value.getClass().isArray()) out.append("array[").append(java.lang.reflect.Array.getLength(value)).append("]");
+                    else if (value instanceof Number || value instanceof Boolean || value instanceof Character) out.append(value.getClass().getSimpleName());
+                    else out.append(value.getClass().getSimpleName());
+                    fieldsSeen++;
+                } catch (Throwable ignored) {
+                    if (out.length() > 0) out.append(",");
+                    out.append(field.getName()).append(":inaccessible");
+                    fieldsSeen++;
+                }
+            }
+        }
+        return out.length() == 0 ? "no-instance-fields" : out.toString();
     }
 
     public static void safeOnBrowseResponseBound(Object responseWrapper) {
