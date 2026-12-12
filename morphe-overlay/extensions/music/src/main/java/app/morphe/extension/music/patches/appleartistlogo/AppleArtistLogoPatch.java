@@ -849,15 +849,29 @@ public final class AppleArtistLogoPatch {
             try {
                 ArrayList<View> pending = new ArrayList<>();
                 pending.add(root);
+                Rect hostBounds = new Rect();
+                host.getGlobalVisibleRect(hostBounds);
                 StringBuilder report = new StringBuilder();
                 int matches = 0;
-                for (int index = 0; index < pending.size() && index < 1400; index++) {
+                int visibleMatches = 0;
+                int heroMatches = 0;
+                int visibleHeroMatches = 0;
+                for (int index = 0; index < pending.size() && index < 1800; index++) {
                     View view = pending.get(index);
                     if (view instanceof TextView) {
                         CharSequence value = ((TextView) view).getText();
                         if (value != null && artistName.equals(value.toString().trim())) {
                             int[] location = new int[2];
                             view.getLocationOnScreen(location);
+                            Rect visibleBounds = new Rect();
+                            boolean hasVisibleBounds = view.getGlobalVisibleRect(visibleBounds);
+                            boolean onScreen = view.getVisibility() == View.VISIBLE
+                                    && view.getAlpha() > 0.01f && hasVisibleBounds
+                                    && visibleBounds.width() > 0 && visibleBounds.height() > 0;
+                            boolean inHero = isDescendantOf(view, host);
+                            if (onScreen) visibleMatches++;
+                            if (inHero) heroMatches++;
+                            if (onScreen && inHero) visibleHeroMatches++;
                             String parent = view.getParent() == null ? "none"
                                     : view.getParent().getClass().getSimpleName();
                             String id = "no-id";
@@ -868,28 +882,52 @@ public final class AppleArtistLogoPatch {
                             } catch (Throwable ignored) {
                                 id = "id-" + view.getId();
                             }
+                            StringBuilder ancestors = new StringBuilder();
+                            android.view.ViewParent ancestor = view.getParent();
+                            for (int depth = 0; ancestor instanceof View && depth < 3; depth++) {
+                                if (ancestors.length() > 0) ancestors.append("/");
+                                ancestors.append(ancestor.getClass().getSimpleName());
+                                ancestor = ancestor.getParent();
+                            }
                             if (report.length() > 0) report.append(" | ");
                             report.append("#").append(matches)
                                     .append(":").append(view.getClass().getSimpleName())
                                     .append(" parent=").append(parent)
+                                    .append(" chain=").append(ancestors)
                                     .append(" id=").append(id)
                                     .append(" y=").append(location[1])
                                     .append(" size=").append(view.getWidth()).append("x").append(view.getHeight())
-                                    .append(" visibility=").append(view.getVisibility());
+                                    .append(" visibility=").append(view.getVisibility())
+                                    .append(" alpha=").append(String.format(java.util.Locale.US, "%.2f", view.getAlpha()))
+                                    .append(" shown=").append(view.isShown())
+                                    .append(" onScreen=").append(onScreen);
+                            if (hasVisibleBounds) {
+                                report.append(" rect=").append(visibleBounds.left).append(",")
+                                        .append(visibleBounds.top).append("-")
+                                        .append(visibleBounds.right).append(",").append(visibleBounds.bottom);
+                            }
+                            report.append(" inHero=").append(inHero);
                             matches++;
-                            if (matches >= 8) break;
+                            if (matches >= 12) break;
                         }
                     }
                     if (view instanceof ViewGroup) {
                         ViewGroup group = (ViewGroup) view;
-                        for (int child = 0; child < group.getChildCount() && pending.size() < 1400; child++) {
+                        for (int child = 0; child < group.getChildCount() && pending.size() < 1800; child++) {
                             pending.add(group.getChildAt(child));
                         }
                     }
                 }
-                String value = "artist=" + artistName + "; exactTitleViews=" + matches
+                String value = "artist=" + artistName
+                        + "; root=" + root.getWidth() + "x" + root.getHeight()
+                        + "; hero=" + host.getClass().getSimpleName()
+                        + "@" + hostBounds.toShortString()
+                        + "; exact=" + matches
+                        + "; visible=" + visibleMatches
+                        + "; inHero=" + heroMatches
+                        + "; visibleInHero=" + visibleHeroMatches
                         + "; " + (report.length() == 0 ? "none found" : report);
-                if (value.length() > 2600) value = value.substring(0, 2600);
+                if (value.length() > 4200) value = value.substring(0, 4200);
                 setProgress("morphe_apple_artist_logos_progress_titles", value);
                 Log.w(TAG, "DIAG artist-title hierarchy " + value);
             } catch (Throwable error) {
